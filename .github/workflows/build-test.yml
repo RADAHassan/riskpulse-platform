@@ -1,0 +1,88 @@
+name: Build and test
+
+# Path-filtered build + tests + coverage for every component. Each job is a blocking gate.
+on:
+  push:
+    branches: [main, develop, "feat/**"]
+    paths: ["backend/**", "frontend/**", "mlops/**", "ml/artifacts/demo_transactions.csv", ".github/workflows/build-test.yml"]
+  pull_request:
+    paths: ["backend/**", "frontend/**", "mlops/**", "ml/artifacts/demo_transactions.csv", ".github/workflows/build-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [common, api-gateway, auth-service, customer-service, transaction-service, risk-service, notification-service, audit-service]
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with: { egress-policy: audit }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: mvn verify (unit + WebMvc + Testcontainers, JaCoCo gate 60 % lines)
+        working-directory: backend
+        run: ./mvnw -B -ntp -pl ${{ matrix.module }} -am verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: jacoco-${{ matrix.module }}
+          path: backend/${{ matrix.module }}/target/site/jacoco/
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with: { egress-policy: audit }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm run build
+
+  mlops:
+    name: MLOps pytest (pipeline + serving)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with: { egress-policy: audit }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            ml/requirements.txt
+            mlops/serving/requirements.txt
+            mlops/pipeline/requirements.txt
+      - name: Install (CPU-only wheels)
+        run: |
+          pip install -r ml/requirements-dev.txt
+          pip install fastapi==0.165.0 uvicorn==0.54.0 pydantic==2.14.4 pydantic-settings==2.16.3 prometheus-client==0.26.0 httpx==0.28.1 mlflow==3.18.0 "sqlalchemy<2.1"
+      - name: ml-serving tests (coverage gate 80 %)
+        working-directory: mlops/serving
+        run: python -m pytest
+      - name: pipeline tests (statistical gates, import-mode pipeline on SQLite MLflow)
+        working-directory: mlops/pipeline
+        env: { MLFLOW_DISABLE_AGENT_HINT: "1" }
+        run: python -m pytest
+      - name: ruff
+        run: pip install ruff==0.17.6 && ruff check mlops scripts
