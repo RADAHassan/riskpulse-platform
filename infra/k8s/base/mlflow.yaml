@@ -55,8 +55,8 @@ spec:
             capabilities: { drop: [ALL] }
             seccompProfile: { type: RuntimeDefault }
           resources:
-            requests: { cpu: 100m, memory: 256Mi }
-            limits: { cpu: "1", memory: 640Mi }
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
           startupProbe:
             httpGet: { path: /health, port: http, httpHeaders: [{ name: Host, value: "mlflow:5000" }] }
             periodSeconds: 5

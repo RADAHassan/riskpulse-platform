@@ -17,7 +17,7 @@ args=(
   --from-literal=POSTGRES_PASSWORD="$(rnd)"
   --from-literal=POSTGRES_EXPORTER_PASSWORD="$(rnd)"
   --from-literal=POSTGRES_MLFLOW_PASSWORD="$mlflow_pw"
-  --from-literal=MLFLOW_BACKEND_STORE_URI="postgresql://mlflow_user:${mlflow_pw}@postgres:5432/mlflow"
+  --from-literal=MLFLOW_BACKEND_STORE_URI="postgresql+psycopg2://mlflow_user:${mlflow_pw}@postgres:5432/mlflow"
 )
 for db in AUTH CUSTOMER TRANSACTION RISK NOTIFICATION AUDIT; do args+=(--from-literal="POSTGRES_${db}_PASSWORD=$(rnd)"); done
 kubectl get ns "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"

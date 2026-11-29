@@ -38,6 +38,14 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app.kubernetes.io/name: api-gateway }
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -81,8 +89,6 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RISK_SERVICE_URL } }
             - name: NOTIFICATION_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
-            - name: AUDIT_SERVICE_URL
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }
             - name: ML_SERVING_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVING_URL } }
           securityContext:
@@ -160,5 +166,6 @@ metadata:
   namespace: riskpulse
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels: { app.kubernetes.io/name: api-gateway }

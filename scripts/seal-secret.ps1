@@ -33,7 +33,7 @@ $values = [ordered]@{
     SERVICE_KEY = New-Secret 32; JWT_PRIVATE_KEY = $kv['JWT_PRIVATE_KEY']; JWT_PUBLIC_KEY = $kv['JWT_PUBLIC_KEY']
     SEED_ADMIN_PASSWORD = New-Secret 18; SEED_ANALYST_PASSWORD = New-Secret 18
     POSTGRES_PASSWORD = New-Secret; POSTGRES_EXPORTER_PASSWORD = New-Secret; POSTGRES_MLFLOW_PASSWORD = $mlflowPw
-    MLFLOW_BACKEND_STORE_URI = "postgresql://mlflow_user:$mlflowPw@postgres:5432/mlflow"
+    MLFLOW_BACKEND_STORE_URI = "postgresql+psycopg2://mlflow_user:$mlflowPw@postgres:5432/mlflow"
 }
 foreach ($db in 'AUTH', 'CUSTOMER', 'TRANSACTION', 'RISK', 'NOTIFICATION', 'AUDIT') { $values["POSTGRES_${db}_PASSWORD"] = New-Secret }
 

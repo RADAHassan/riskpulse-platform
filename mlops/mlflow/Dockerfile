@@ -16,7 +16,7 @@ ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/
 COPY --from=builder /opt/venv /opt/venv
 USER 10001:10001
 EXPOSE 5000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=5 \
+HEALTHCHECK --interval=15s --timeout=3s --start-period=120s --retries=5 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
 # MLFLOW_BACKEND_STORE_URI and MLFLOW_ALLOWED_HOSTS are provided by the orchestrator (secret / configmap).
 CMD ["sh", "-c", "exec mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri \"$MLFLOW_BACKEND_STORE_URI\" --artifacts-destination /mlartifacts --serve-artifacts --allowed-hosts \"$MLFLOW_ALLOWED_HOSTS\" --workers 1"]

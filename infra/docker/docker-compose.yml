@@ -60,9 +60,9 @@ services:
     <<: *hardening
     build: { context: ../.., dockerfile: mlops/mlflow/Dockerfile }
     image: ghcr.io/radahassan/riskpulse-mlflow:${IMAGE_TAG:-dev}
-    mem_limit: 512m
+    mem_limit: 1g
     environment:
-      MLFLOW_BACKEND_STORE_URI: postgresql://mlflow_user:${POSTGRES_MLFLOW_PASSWORD:?}@postgres:5432/mlflow
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://mlflow_user:${POSTGRES_MLFLOW_PASSWORD:?}@postgres:5432/mlflow
       MLFLOW_ALLOWED_HOSTS: "mlflow:5000,localhost:5000,127.0.0.1:5000"
     volumes: [mlartifacts:/mlartifacts]
     depends_on:
