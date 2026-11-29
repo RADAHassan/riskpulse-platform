@@ -61,3 +61,4 @@ docker build -f mlops/serving/Dockerfile -t ghcr.io/radahassan/riskpulse-ml-serv
 ```
 
 The model code and artifacts come from [`ml/`](../ml/) (`ml/src/ml/predictor.py`, `ml/artifacts/`).
+Maintainer: Saida MAARIR (@Saida-MAARIR)
