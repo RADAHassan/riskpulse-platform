@@ -56,7 +56,9 @@ if (-not (kubectl get ns ingress-nginx --ignore-not-found 2>$null)) {
 if (-not (kubectl -n kube-system get deploy metrics-server --ignore-not-found 2>$null)) {
     Step "Installing metrics-server $metricsServerVersion (needed by the HPA)"
     Invoke-Kubectl apply -f "https://github.com/kubernetes-sigs/metrics-server/releases/download/$metricsServerVersion/components.yaml"
-    Invoke-Kubectl -n kube-system patch deployment metrics-server --type=json -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+    $patch = Join-Path $env:TEMP 'ms-patch.json'
+    Set-Content -Path $patch -Value '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]' -Encoding ascii
+    Invoke-Kubectl -n kube-system patch deployment metrics-server --type=json --patch-file $patch
 }
 Invoke-Kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=300s
 

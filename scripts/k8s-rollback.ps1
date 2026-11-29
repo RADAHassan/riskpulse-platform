@@ -14,7 +14,7 @@ param(
     [string]$Namespace = 'riskpulse'
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # kubectl warnings go to stderr; exit codes are checked explicitly
 if (-not $Deployment -and -not $All) { throw 'Specify -Deployment <name> or -All.' }
 $targets = if ($All) { (kubectl -n $Namespace get deploy -o jsonpath='{.items[*].metadata.name}') -split ' ' } else { @($Deployment) }
 

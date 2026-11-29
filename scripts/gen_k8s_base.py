@@ -311,8 +311,6 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
     nginx.ingress.kubernetes.io/limit-rps: "200"
-    nginx.ingress.kubernetes.io/server-snippet: |
-      server_tokens off;
 spec:
   ingressClassName: nginx
   rules:
@@ -490,19 +488,22 @@ spec:
             capabilities: {{ drop: [ALL] }}
             seccompProfile: {{ type: RuntimeDefault }}
           resources:
-            requests: {{ cpu: 100m, memory: 512Mi }}
-            limits: {{ cpu: "1", memory: 1Gi }}
+            requests: {{ cpu: 200m, memory: 768Mi }}
+            limits: {{ cpu: "1", memory: 2Gi }}
           startupProbe:
             httpGet: {{ path: /health, port: http, httpHeaders: [{{ name: Host, value: "mlflow:5000" }}] }}
             periodSeconds: 5
-            failureThreshold: 40
+            timeoutSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             httpGet: {{ path: /health, port: http, httpHeaders: [{{ name: Host, value: "mlflow:5000" }}] }}
             periodSeconds: 15
-            failureThreshold: 4
+            timeoutSeconds: 5
+            failureThreshold: 6
           readinessProbe:
             httpGet: {{ path: /health, port: http, httpHeaders: [{{ name: Host, value: "mlflow:5000" }}] }}
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 3
           volumeMounts:
             - {{ name: artifacts, mountPath: /mlartifacts }}
