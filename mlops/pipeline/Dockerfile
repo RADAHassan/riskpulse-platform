@@ -12,12 +12,13 @@ LABEL org.opencontainers.image.source="https://github.com/RADAHassan/riskpulse-p
       org.opencontainers.image.title="riskpulse-mlops-pipeline"
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp \
-    PIPELINE_WORKDIR=/tmp MLFLOW_DISABLE_AGENT_HINT=1 MPLCONFIGDIR=/tmp
+    PIPELINE_WORKDIR=/tmp MLFLOW_DISABLE_AGENT_HINT=1 MPLCONFIGDIR=/tmp GIT_PYTHON_REFRESH=quiet
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
 COPY ml/src ./ml/src
 COPY ml/artifacts ./ml/artifacts
 COPY ml/figures ./ml/figures
+COPY ml/requirements.txt ./ml/requirements.txt
 COPY mlops/pipeline/*.py mlops/pipeline/reference_metrics.json ./mlops/pipeline/
 USER 10001:10001
 CMD ["python", "mlops/pipeline/run_pipeline.py", "--mode", "import"]

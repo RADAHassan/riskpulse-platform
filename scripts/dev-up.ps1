@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param([switch]$NoBuild)
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # native tools write progress to stderr (PowerShell 5.1 would treat it as an error); exit codes are checked explicitly
 $root = Split-Path -Parent $PSScriptRoot
 $compose = Join-Path $root 'infra/docker'
 $envFile = Join-Path $compose '.env'
