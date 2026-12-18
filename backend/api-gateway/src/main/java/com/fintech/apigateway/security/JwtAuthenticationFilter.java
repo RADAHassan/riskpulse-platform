@@ -1,0 +1,62 @@
+package com.fintech.apigateway.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import javax.crypto.SecretKey;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    public static final String ERROR_ATTRIBUTE = "auth.error";
+
+    private final SecretKey key;
+
+    public JwtAuthenticationFilter(String secret) {
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !request.getRequestURI().startsWith("/api/");
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+        String header = request.getHeader("Authorization");
+        if (header != null && header.startsWith("Bearer ")) {
+            try {
+                Claims claims = Jwts.parser().verifyWith(key).build()
+                        .parseSignedClaims(header.substring(7)).getPayload();
+                String role = claims.get("role", String.class);
+                if (role != null && claims.getSubject() != null) {
+                    SecurityContextHolder.getContext().setAuthentication(
+                            new UsernamePasswordAuthenticationToken(
+                                    claims.getSubject(), null,
+                                    List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+                } else {
+                    request.setAttribute(ERROR_ATTRIBUTE, "UNAUTHENTICATED");
+                }
+            } catch (ExpiredJwtException e) {
+                request.setAttribute(ERROR_ATTRIBUTE, "TOKEN_EXPIRED");
+            } catch (JwtException | IllegalArgumentException e) {
+                request.setAttribute(ERROR_ATTRIBUTE, "UNAUTHENTICATED");
+            }
+        }
+        chain.doFilter(request, response);
+    }
+}

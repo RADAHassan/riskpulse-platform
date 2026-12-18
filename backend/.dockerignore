@@ -1,0 +1,8 @@
+**/target
+.idea
+.git
+.env
+*.log
+*.ps1
+fintech_pgdata_backup.tar.gz
+docker
