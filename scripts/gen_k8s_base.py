@@ -74,7 +74,7 @@ def env_block(w: dict) -> str:
                   "- name: SPRING_DATASOURCE_PASSWORD",
                   f"  valueFrom: {{ secretKeyRef: {{ name: riskpulse-secrets, key: POSTGRES_{db.upper()}_PASSWORD }} }}"]
     for key, (src, ref) in w["env"].items():
-        if key in ("JAVA_TOOL_OPTIONS", "SERVICE_KEY"):
+        if key in ("JAVA_TOOL_OPTIONS", "SERVICE_KEY", "AUDIT_SERVICE_URL", "JWT_ISSUER", "JWT_JWKS_URI"):
             continue
         lines.append(f"- name: {key}")
         if src == "cfg":
@@ -132,6 +132,14 @@ spec:
         runAsGroup: {w['user']}
         fsGroup: {w['user']}
         seccompProfile: {{ type: RuntimeDefault }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: {{ app.kubernetes.io/name: {n} }}
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -221,6 +229,7 @@ metadata:
   namespace: {NS}
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels: {{ app.kubernetes.io/name: {n} }}
 """
@@ -302,8 +311,6 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
     nginx.ingress.kubernetes.io/limit-rps: "200"
-    nginx.ingress.kubernetes.io/server-snippet: |
-      server_tokens off;
 spec:
   ingressClassName: nginx
   rules:
@@ -481,19 +488,22 @@ spec:
             capabilities: {{ drop: [ALL] }}
             seccompProfile: {{ type: RuntimeDefault }}
           resources:
-            requests: {{ cpu: 100m, memory: 256Mi }}
-            limits: {{ cpu: "1", memory: 640Mi }}
+            requests: {{ cpu: 200m, memory: 768Mi }}
+            limits: {{ cpu: "1", memory: 2Gi }}
           startupProbe:
             httpGet: {{ path: /health, port: http, httpHeaders: [{{ name: Host, value: "mlflow:5000" }}] }}
             periodSeconds: 5
-            failureThreshold: 40
+            timeoutSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             httpGet: {{ path: /health, port: http, httpHeaders: [{{ name: Host, value: "mlflow:5000" }}] }}
             periodSeconds: 15
-            failureThreshold: 4
+            timeoutSeconds: 5
+            failureThreshold: 6
           readinessProbe:
             httpGet: {{ path: /health, port: http, httpHeaders: [{{ name: Host, value: "mlflow:5000" }}] }}
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 3
           volumeMounts:
             - {{ name: artifacts, mountPath: /mlartifacts }}

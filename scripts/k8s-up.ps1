@@ -16,7 +16,7 @@ param(
     [switch]$Recreate
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # native tools write progress to stderr (PowerShell 5.1 would treat it as an error); exit codes are checked explicitly
 $root = Split-Path -Parent $PSScriptRoot
 $k8s = Join-Path $root 'infra/k8s'
 $cluster = 'riskpulse'
@@ -56,7 +56,9 @@ if (-not (kubectl get ns ingress-nginx --ignore-not-found 2>$null)) {
 if (-not (kubectl -n kube-system get deploy metrics-server --ignore-not-found 2>$null)) {
     Step "Installing metrics-server $metricsServerVersion (needed by the HPA)"
     Invoke-Kubectl apply -f "https://github.com/kubernetes-sigs/metrics-server/releases/download/$metricsServerVersion/components.yaml"
-    Invoke-Kubectl -n kube-system patch deployment metrics-server --type=json -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+    $patch = Join-Path $env:TEMP 'ms-patch.json'
+    Set-Content -Path $patch -Value '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]' -Encoding ascii
+    Invoke-Kubectl -n kube-system patch deployment metrics-server --type=json --patch-file $patch
 }
 Invoke-Kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=300s
 
@@ -98,7 +100,7 @@ if (-not (kubectl -n $ns get secret riskpulse-secrets --ignore-not-found 2>$null
         "--from-literal=SEED_ADMIN_PASSWORD=$admin", "--from-literal=SEED_ANALYST_PASSWORD=$(New-Secret 18)",
         "--from-literal=POSTGRES_PASSWORD=$(New-Secret)", "--from-literal=POSTGRES_EXPORTER_PASSWORD=$(New-Secret)",
         "--from-literal=POSTGRES_MLFLOW_PASSWORD=$mlflowPw",
-        "--from-literal=MLFLOW_BACKEND_STORE_URI=postgresql://mlflow_user:$mlflowPw@postgres:5432/mlflow")
+        "--from-literal=MLFLOW_BACKEND_STORE_URI=postgresql+psycopg2://mlflow_user:$mlflowPw@postgres:5432/mlflow")
     foreach ($db in 'AUTH', 'CUSTOMER', 'TRANSACTION', 'RISK', 'NOTIFICATION', 'AUDIT') { $args += "--from-literal=POSTGRES_${db}_PASSWORD=$(New-Secret)" }
     & kubectl @args | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'secret creation failed' }
