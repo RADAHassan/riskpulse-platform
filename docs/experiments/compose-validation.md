@@ -1,5 +1,8 @@
 # Docker Compose validation (real run)
 
+> This run used the first backend draft (commit fd92e97). The stack was then moved to the team backend; the same
+> images were validated on Kubernetes ([`k8s-validation.md`](k8s-validation.md), run 2: e2e 48/48).
+
 Stack: PostgreSQL, MLflow (PostgreSQL backend), ml-serving, MLflow pipeline job, 7 Spring services, frontend, Prometheus,
 Alertmanager, Grafana, postgres-exporter, alert sink. Started with `scripts/dev-up.ps1`.
 

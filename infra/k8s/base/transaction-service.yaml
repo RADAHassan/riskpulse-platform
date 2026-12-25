@@ -73,6 +73,8 @@ spec:
               value: jdbc:postgresql://postgres:5432/transaction
             - name: DB_USER
               value: transaction_user
+            - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+              value: "5"
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_TRANSACTION_PASSWORD } }
             - name: JWT_SECRET

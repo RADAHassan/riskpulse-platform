@@ -25,7 +25,7 @@ COPY ml/src/ml/predictor.py ml/src/ml/bundle_io.py ./src/ml/
 COPY ml/src/models/__init__.py ml/src/models/autoencoder.py ./src/models/
 COPY ml/artifacts/riskpulse_29d_bundle.joblib ml/artifacts/conformal.json ml/artifacts/benchmark_results.csv \
      ml/artifacts/statistical_tests.csv ml/artifacts/friedman_summary.json ml/artifacts/statistical_summary.json \
-     ml/artifacts/latent_projections.json ./artifacts/
+     ml/artifacts/latent_projections.json ml/artifacts/demo_transactions.csv ./artifacts/
 COPY ml/artifacts/figures/pca_tsne_umap.png ./artifacts/figures/
 COPY ml/figures/fig_reliability.png ml/figures/fig_pr_curves.png ./figures/
 COPY mlops/serving/app ./app

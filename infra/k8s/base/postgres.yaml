@@ -43,6 +43,8 @@ spec:
         - name: postgres
           image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
           imagePullPolicy: IfNotPresent
+          # up to 7 services x 3..6 replicas x 5 pooled connections (found by the load test: 100 was exhausted)
+          args: ["-c", "max_connections=200"]
           ports:
             - { name: postgres, containerPort: 5432 }
           env:

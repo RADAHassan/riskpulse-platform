@@ -148,6 +148,7 @@ services:
       <<: *spring-env
       DB_URL: jdbc:postgresql://postgres:5432/risk
       DB_USER: risk_user
+      DB_POOL_SIZE: "5"
       DB_PASSWORD: ${POSTGRES_RISK_PASSWORD:?}
       ML_SERVICE_URL: http://ml-serving:8000
       TRANSACTION_SERVICE_URL: http://transaction-service:8083

@@ -17,6 +17,8 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+# runs inside Start-Job too: make sure kubectl is on the PATH
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 function Log($m) { $line = "{0:o} {1}" -f (Get-Date).ToUniversalTime(), $m; Write-Host $line; if ($LogFile) { Add-Content -Path $LogFile -Value $line } }
 $stateful = 'postgres', 'mlflow'
 
@@ -24,9 +26,10 @@ switch ($Action) {
     'kill-pods' {
         $end = (Get-Date).AddSeconds($Seconds)
         while ((Get-Date) -lt $end) {
-            $pods = (kubectl -n $Namespace get pods -l app.kubernetes.io/part-of=riskpulse -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.labels.app\.kubernetes\.io/name}{"\n"}{end}') -split "`n" |
-                Where-Object { $_ -and ($stateful -notcontains ($_ -split ' ')[1]) -and ($_ -notmatch 'mlops-pipeline') }
-            $victim = ($pods | Get-Random) -split ' ' | Select-Object -First 1
+            $pods = @(kubectl -n $Namespace get pods --field-selector=status.phase=Running -o name |
+                Where-Object { $_ -and $_ -notmatch '/(postgres|mlflow|mlops-pipeline)' })
+            if ($pods.Count -eq 0) { Log 'no pod to kill'; Start-Sleep -Seconds $Interval; continue }
+            $victim = ($pods | Get-Random) -replace '^pod/', ''
             Log "KILL pod $victim"
             kubectl -n $Namespace delete pod $victim --grace-period=0 --force 2>&1 | Out-Null
             Start-Sleep -Seconds $Interval

@@ -70,14 +70,14 @@ try {
         $chaos = Join-Path $root 'infra/load-tests/chaos/chaos.ps1'
         $job = Start-Job -ArgumentList $chaos, $Scenario, $Target, $events {
             param($script, $scenario, $target, $log)
-            Start-Sleep -Seconds 30   # let the platform warm up first
+            Start-Sleep -Seconds 60   # let k6 finish its setup (client onboarding) and warm up first
             switch ($scenario) {
                 'kill' { & $script -Action kill-pods -Seconds 60 -Interval 8 -LogFile $log }
                 'scale0' { & $script -Action scale-zero -Target $target -Seconds 30 -LogFile $log }
                 'drain' { & $script -Action drain-node -Seconds 45 -LogFile $log }
             }
         }
-        k6 run @k6env -e PROFILE=steady -e "DURATION=${Steady}s" -e VUS_STEADY=12 --out "csv=$k6csv" --summary-export (Join-Path $out 'k6-summary.json') (Join-Path $root 'infra/load-tests/k6/load.js')
+        k6 run @k6env -e PROFILE=steady -e "DURATION=${Steady}s" -e VUS_STEADY=12 -e CLIENTS=12 --out "csv=$k6csv" --summary-export (Join-Path $out 'k6-summary.json') (Join-Path $root 'infra/load-tests/k6/load.js')
         Wait-Job $job -Timeout 300 | Out-Null; Receive-Job $job | Out-Null
     }
 } finally {

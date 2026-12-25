@@ -73,6 +73,8 @@ spec:
               value: jdbc:postgresql://postgres:5432/audit
             - name: DB_USER
               value: audit_user
+            - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+              value: "5"
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_AUDIT_PASSWORD } }
             - name: JWT_SECRET

@@ -87,7 +87,9 @@ Check 'admin creates the analyst account (201, or 409 if it exists)' ($created.S
 $r = Login $analystEmail $analystPassword
 Check 'analyst login -> 200 with role ANALYST' ($r.Status -eq 200 -and $r.Body.user.role -eq 'ANALYST'); $analyst = $r.Body.accessToken
 Check 'login response never contains a password' (-not ($r.Raw -match 'password'))
-Check 'anonymous request -> 401 UNAUTHENTICATED' ((Call GET '/api/v1/transactions').Body.code -eq 'UNAUTHENTICATED')
+# (PowerShell 5.1 does not always expose the body of a 401 on GET: the status is the contract here)
+$anon = Call GET '/api/v1/transactions'
+Check 'anonymous request -> 401 UNAUTHENTICATED' ($anon.Status -eq 401 -and ($null -eq $anon.Body -or $anon.Body.code -eq 'UNAUTHENTICATED'))
 $r = Call GET '/internal/audit/events' $admin
 # 403/404 on the gateway; on Kubernetes the ingress may serve the SPA (HTML): in every case no internal data
 Check 'internal API is not exposed (no JSON data)' (($r.Status -in 401, 403, 404) -or ($r.Status -eq 200 -and $r.Raw -match '<html'))

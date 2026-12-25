@@ -1,5 +1,25 @@
 # Kubernetes validation (kind, 1 control-plane + 2 workers, overlay `dev`)
 
+## Run 2 — team backend (`/api/v1` contract), 25/12/2026
+
+Fresh namespace, `scripts/k8s-up.ps1 -NoBuild -Security`: 7 team Spring services built with `backend/Dockerfile.platform`,
+ml-serving, frontend, PostgreSQL, MLflow, MLflow pipeline Job; security layer active (Pod Security `restricted`,
+14 default-deny NetworkPolicies limited to the real service-to-service calls, Kyverno policies, RBAC).
+
+| Check | Result |
+| :--- | :--- |
+| All pods `Running`, pipeline Job `Completed` | yes |
+| `scripts/e2e.ps1` through the gateway (auth, registration, BOLA, idempotency, transfers, ULB replay through the model, human review, I-04 verdict, audit RISK_DECISION / REVIEW_VERDICT, model read-only route) | **48 passed, 0 failed** |
+| Fraud-like held-out ULB rows | 9 / 12 blocked or sent to review (never all approved) |
+| Kyverno / PSA refusals | see [`../security/evidence/kyverno-denied.md`](../security/evidence/kyverno-denied.md) |
+
+Defects found and fixed during this run: `demo_transactions.csv` missing from the ml-serving image (the feature bridge
+fell back to neutral components), `api-gateway/pom.xml` declared the Spring Boot plugin twice (build failure), the
+gateway did not relay the identity headers expected by customer-service and risk-service, no service wrote to the
+audit trail, secrets had default values in auth-service.
+
+## Run 1 — first backend draft (commit fd92e97)
+
 | Check | Result |
 | :--- | :--- |
 | Cluster, ingress-nginx, metrics-server | created by `scripts/k8s-up.ps1` |

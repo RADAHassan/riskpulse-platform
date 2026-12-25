@@ -76,6 +76,8 @@ def env_block(w: dict) -> str:
         db = w["db"]
         lines += ["- name: DB_URL", f"  value: jdbc:postgresql://postgres:5432/{db}",
                   "- name: DB_USER", f"  value: {db}_user",
+                  # small pool per replica: the HPA multiplies replicas, PostgreSQL connections are finite
+                  "- name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE", "  value: \"5\"",
                   "- name: DB_PASSWORD",
                   f"  valueFrom: {{ secretKeyRef: {{ name: riskpulse-secrets, key: POSTGRES_{db.upper()}_PASSWORD }} }}"]
     for key, (src, ref) in w["env"].items():
@@ -373,6 +375,8 @@ spec:
         - name: postgres
           image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
           imagePullPolicy: IfNotPresent
+          # up to 7 services x 3..6 replicas x 5 pooled connections (found by the load test: 100 was exhausted)
+          args: ["-c", "max_connections=200"]
           ports:
             - {{ name: postgres, containerPort: 5432 }}
           env:
