@@ -33,6 +33,15 @@ pods "bad-priv" is forbidden: violates PodSecurity "restricted:latest": privileg
 Kyverno policy unit tests (`kyverno test infra/k8s/security/kyverno/tests`): 23 checks pass (run through the
 pinned Kyverno CLI image). Prometheus alert rules, including the SIEM rules: `promtool test rules` succeeds.
 
+## SIEM → SOAR, observed on kind (25/12/2026)
+
+1. About 63 unauthenticated requests per minute were sent to the gateway for 4.5 minutes (308 × `401`).
+2. Prometheus: `AuthFailureSpike` **firing** (rule `sum(rate(...status="401"...[5m])) * 60 > 30` for 2 min).
+3. Alertmanager delivered it to `alert-sink`; the playbook answered `record-security-incident → audited (202)`.
+4. The admin API returns the incident (`GET /api/v1/audit/events?eventType=SECURITY_INCIDENT`):
+   [`evidence/soar-incident.json`](evidence/soar-incident.json) — `sourceService: soar-playbook`, `actorRole: SYSTEM`,
+   `alertname: AuthFailureSpike`, `category: siem`.
+
 ## How to capture the GitHub evidence (owner, ~15 minutes)
 
 ```bash
