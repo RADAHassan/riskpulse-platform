@@ -183,3 +183,29 @@ spec:
             summary: "CRITICAL vulnerability found in {{ $labels.image_repository }}:{{ $labels.image_tag }}"
             description: "Trivy Operator reports {{ $value }} CRITICAL finding(s) in a running image."
             runbook: "docs/runbook.md#newcriticalvulnerability"
+
+        # ---- SIEM: security events of the gateway (who knocks on the door) -> Alertmanager -> SOAR playbook
+        - alert: AuthFailureSpike
+          expr: sum(rate(http_server_requests_seconds_count{application="api-gateway", status="401"}[5m])) * 60 > 30
+          for: 2m
+          labels: { severity: warning, application: security, category: siem }
+          annotations:
+            summary: "More than 30 rejected logins / tokens per minute at the gateway"
+            description: "Possible brute force or credential stuffing ({{ $value | humanize }} 401 per minute)."
+            runbook: "docs/runbook.md#security-alerts-siem--soar"
+        - alert: AccessDeniedSpike
+          expr: sum(rate(http_server_requests_seconds_count{application="api-gateway", status="403"}[5m])) * 60 > 30
+          for: 2m
+          labels: { severity: warning, application: security, category: siem }
+          annotations:
+            summary: "More than 30 forbidden requests per minute at the gateway"
+            description: "Possible privilege probing or access to other customers' data ({{ $value | humanize }} 403 per minute)."
+            runbook: "docs/runbook.md#security-alerts-siem--soar"
+        - alert: RateLimitAbuse
+          expr: sum(rate(http_server_requests_seconds_count{application="api-gateway", status="429"}[5m])) * 60 > 20
+          for: 2m
+          labels: { severity: warning, application: security, category: siem }
+          annotations:
+            summary: "The gateway rate limit rejects more than 20 requests per minute"
+            description: "A client exceeds its quota: abuse or scraping ({{ $value | humanize }} 429 per minute)."
+            runbook: "docs/runbook.md#security-alerts-siem--soar"

@@ -314,10 +314,10 @@ def security_posture() -> dict:
         ts("Kyverno admission decisions", [("sum by (rule_result, policy_name) (rate(kyverno_policy_results_total[5m]))", "{{policy_name}} {{rule_result}}")], 0, 12, 12, 8),
         ts("Kyverno: blocked admissions", [('sum by (policy_name) (increase(kyverno_policy_results_total{rule_result="fail"}[15m]))', "{{policy_name}}")], 12, 12, 12, 8, stack=True),
         ts("Gateway: authentication failures and throttling", [('sum by (status) (rate(http_server_requests_seconds_count{application="api-gateway", status=~"401|403|429"}[5m]))', "{{status}}")], 0, 20, 12, 8, unit="reqps"),
-        ts("Account lockouts & refresh-token reuse (audit failures proxy)", [('sum(increase(http_server_requests_seconds_count{application="auth-service", uri="/api/auth/login", status="423"}[15m]))', "locked logins"), ('sum(increase(http_server_requests_seconds_count{application="auth-service", uri="/api/auth/refresh", status="401"}[15m]))', "refresh rejected")], 12, 20, 12, 8),
+        ts("SIEM: security alerts firing (AuthFailureSpike, AccessDeniedSpike, RateLimitAbuse, NewCriticalVulnerability)", [('sum by (alertname) (ALERTS{alertstate="firing", application="security"})', "{{alertname}}")], 12, 20, 12, 8, fill=0),
         ts("Pods not compliant (restarts / failed)", [('sum(kube_pod_status_phase{namespace="riskpulse", phase=~"Failed|Unknown"})', "failed pods")], 0, 28, 12, 6),
-        text("What feeds this dashboard", "Trivy Operator (continuous image / config / RBAC scans), Kyverno (admission policies, `verifyImages`), "
-             "gateway and auth-service request metrics. CI gates (CodeQL, Semgrep, Trivy, Gitleaks, ZAP…) report in the GitHub Security tab.", 12, 28, 12, 6),
+        text("What feeds this dashboard", "SIEM: Trivy Operator (image / config / RBAC scans), Kyverno (admission), gateway 401/403/429 and the security alert "
+             "rules. SOAR: every firing security alert is recorded automatically as SECURITY_INCIDENT in the audit trail (alert-sink playbook). CI gates (CodeQL, Semgrep, Trivy, Gitleaks, ZAP…) report in the GitHub Security tab.", 12, 28, 12, 6),
     ], desc="Continuous security posture: vulnerabilities, misconfigurations, admission control and abuse signals.")
 
 

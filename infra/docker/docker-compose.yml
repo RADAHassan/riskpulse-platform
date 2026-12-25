@@ -247,6 +247,9 @@ services:
     build: { context: ./alert-sink }
     image: ghcr.io/radahassan/riskpulse-alert-sink:${IMAGE_TAG:-dev}
     mem_limit: 64m
+    environment:   # SOAR playbook: security alerts -> SECURITY_INCIDENT in the audit trail
+      AUDIT_URL: http://audit-service:8086
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
 
   grafana:
     <<: *hardening
