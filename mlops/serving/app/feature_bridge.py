@@ -46,7 +46,8 @@ class FeatureBridge:
                 counts[key] = counts.get(key, 0) + 1
                 rows[key] = [float(row[f"v{i}"]) for i in range(1, N_COMPONENTS + 1)]
         unique = {k: v for k, v in rows.items() if counts[k] == 1}  # ambiguous amounts are never replayed
-        logger.info("feature bridge: %d replayable ULB rows (%d ambiguous amounts skipped)", len(unique), len(rows) - len(unique))
+        logger.info("feature bridge: %d replayable ULB rows (%d ambiguous amounts skipped)",
+                    len(unique), len(rows) - len(unique))
         return cls(unique)
 
     def __len__(self) -> int:

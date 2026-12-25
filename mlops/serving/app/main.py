@@ -12,14 +12,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import ValidationError
 
 from . import metrics, reports
 from .config import Settings, get_settings
 from .decision import to_platform_decision
-from .model_store import LoadedModel, load_model
-from pydantic import ValidationError
-
 from .feature_bridge import FeatureBridge
+from .model_store import LoadedModel, load_model
 from .schemas import (
     BatchRequest,
     BatchResponse,

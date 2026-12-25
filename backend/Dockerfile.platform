@@ -28,5 +28,5 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djav
     SERVER_PORT=${PORT}
 EXPOSE ${PORT}
 HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=5 \
-  CMD wget -q -O /dev/null "http://127.0.0.1:${SERVER_PORT}/actuator/health/liveness" || exit 1
+  CMD ["sh", "-c", "wget -q -O /dev/null http://127.0.0.1:${SERVER_PORT}/actuator/health/liveness"]
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

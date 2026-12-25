@@ -3,6 +3,7 @@
 // clients, each with a profile and a funded checking account. Every VU then deposits real ULB amounts
 // (ml-service replays the held-out row, see mlops/serving/app/feature_bridge.py) on its own account.
 import http from 'k6/http';
+import { randomBytes } from 'k6/crypto';
 import { SharedArray } from 'k6/data';
 import { uuidv4 } from './uuid.js';
 
@@ -19,6 +20,11 @@ export const amounts = new SharedArray('ulb-amounts', () => {
   rows.forEach((r) => { counts[r.amount] = (counts[r.amount] || 0) + 1; });
   return rows.filter((r) => counts[r.amount] === 1 && r.amount >= 1); // replayable rows only
 });
+
+/** Hex string of a byte buffer (k6/crypto randomBytes). */
+function hex(buf) {
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export function headers(token, extra = {}) {
   const h = { 'Content-Type': 'application/json', ...extra };
@@ -37,7 +43,7 @@ export function onboardClients(n, prefix) {
   const pool = [];
   for (let i = 0; i < n; i += 1) {
     const email = `${run}-${i}@k6.test`;
-    const password = `K6-${Math.random().toString(36).slice(2, 10)}a1`;
+    const password = `K6-${hex(randomBytes(8))}a1`; // cryptographic randomness for credentials
     if (post('/api/v1/auth/register', { email, password }).status !== 201) throw new Error(`register failed for ${email}`);
     const login = post('/api/v1/auth/login', { email, password });
     if (login.status !== 200) throw new Error(`login failed: ${login.status} ${login.body}`);

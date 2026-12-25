@@ -78,5 +78,10 @@ jobs:
           for f in ml/requirements.txt mlops/serving/requirements.txt mlops/pipeline/requirements.txt mlops/mlflow/requirements.txt; do
             echo "== $f"
             grep -v '^--' "$f" | sed 's/+cpu//; s/  #.*//' > /tmp/req.txt
-            pip-audit --requirement /tmp/req.txt --no-deps --disable-pip --progress-spinner off
+            ignore=""
+            # Accepted risk (reviewed 25/12/2026, see SECURITY.md): lightgbm is only used by the offline research
+            # scripts of ml/src/ml (benchmark tables); it is installed in no image. No fixed version exists yet.
+            [ "$f" = ml/requirements.txt ] && ignore="--ignore-vuln CVE-2026-92786"
+            # shellcheck disable=SC2086
+            pip-audit --requirement /tmp/req.txt --no-deps --disable-pip --progress-spinner off $ignore
           done

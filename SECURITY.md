@@ -37,6 +37,8 @@ blocked change and what was observed. Admission refusals captured on a real clus
 
 ## Known limits
 
+- Accepted risk: `lightgbm 4.7.0` (CVE-2026-92786, no fixed version yet) is used only by the offline research scripts (`ml/src/ml`) and is installed in no container image; pip-audit ignores this single CVE for `ml/requirements.txt` only. Review again when a fix is published.
+
 - Signature verification of images is `Enforce` in the prod and CI overlays and `Audit` in dev (local images are not signed).
 - Falco is provided but disabled by default (kernel driver needed, heavy for a laptop cluster).
 - The Docker Compose profile is for development only: random local secrets, no TLS.

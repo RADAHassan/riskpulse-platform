@@ -12,7 +12,8 @@ regex = '''(?i)(service[_-]?key|jwt[_-]?secret|jwt[_-]?private[_-]?key)\s*[:=]\s
 tags = ["riskpulse", "secret"]
 [rules.allowlist]
 regexTarget = "match"
-regexes = ['''(?i)changeme''', '''\$\{[A-Z_]+\}''', '''secretKeyRef''', '''<[^>]+>''']
+# placeholders and test-only values, never real secrets
+regexes = ['''(?i)change[-_]?me''', '''\$\{[A-Z_]+\}''', '''secretKeyRef''', '''<[^>]+>''', '''(?i)test-only''', '''(?i)remplace_par''']
 
 [allowlist]
 description = "Reviewed, non-secret material"
@@ -23,6 +24,14 @@ paths = [
   '''(^|/)package-lock\.json$''',
   '''(^|/)\.env\.example$''',                 # placeholders only (CHANGE_ME_*)
   '''infra/k8s/.*/sealed-.*\.yaml''',        # SealedSecret ciphertext (public-key encrypted)
+  '''backend/.*/src/test/.*''',               # unit-test fixtures (fake keys for test contexts, never deployed)
+]
+# Reviewed 25/12/2026: k6 summaries of these two commits contained the setup data of the load test, i.e. access
+# tokens of throw-away test clients issued by the local kind cluster (random per-cluster secret, 30-minute lifetime,
+# long expired). The files were cleaned in the next commit and run-experiment.ps1 now strips the setup data.
+commits = [
+  "07534f7cf3ed528f1b72891b071440dcdb408a21",
+  "ebab6775ef76e757e38bbabac6ec8e5d74be0e4f",
 ]
 regexes = [
   '''CHANGE_ME[A-Z0-9_]*''',

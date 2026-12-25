@@ -204,12 +204,15 @@ jobs:
         with:
           scan-type: config
           scan-ref: infra
+          # deliberately non-compliant pods used by `kyverno test` to prove that the policies refuse them
+          skip-dirs: infra/k8s/security/kyverno/tests
           severity: CRITICAL,HIGH
           exit-code: "1"
       - name: Checkov (Kubernetes, Dockerfile, GitHub Actions)
         run: |
-          checkov -d infra --framework kubernetes --quiet --compact --config-file .checkov.yaml -o json --output-file-path . || true
-          checkov -d infra --framework kubernetes --quiet --compact --config-file .checkov.yaml
+          # infra/k8s/security/kyverno/tests: deliberately non-compliant fixtures of `kyverno test`
+          checkov -d infra --framework kubernetes --quiet --compact --config-file .checkov.yaml --skip-path infra/k8s/security/kyverno/tests -o json --output-file-path . || true
+          checkov -d infra --framework kubernetes --quiet --compact --config-file .checkov.yaml --skip-path infra/k8s/security/kyverno/tests
           checkov -d .github/workflows --framework github_actions --quiet --compact --config-file .checkov.yaml
           checkov -f backend/Dockerfile.platform -f frontend/Dockerfile -f mlops/serving/Dockerfile -f mlops/pipeline/Dockerfile -f mlops/mlflow/Dockerfile --framework dockerfile --quiet --compact --config-file .checkov.yaml
       - name: Record finding counts

@@ -88,6 +88,14 @@ try {
     kubectl -n $Namespace rollout restart deploy/api-gateway | Out-Null
 }
 
+# k6 stores the setup() return value (tokens of the throw-away clients) in the summary: never keep it
+$summaryFile = Join-Path $out 'k6-summary.json'
+if (Test-Path $summaryFile) {
+    $sum = Get-Content $summaryFile -Raw | ConvertFrom-Json
+    $sum.PSObject.Properties.Remove('setup_data')
+    $sum | ConvertTo-Json -Depth 20 | Set-Content -Path $summaryFile -Encoding utf8
+}
+
 Step 'Analysis'
 python (Join-Path $root 'infra/load-tests/analyze.py') --k6 $k6csv --samples $samples --out (Join-Path $out 'phases.csv') --json (Join-Path $out 'summary.json')
 Write-Host "Results in $out" -ForegroundColor Green

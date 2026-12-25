@@ -113,8 +113,8 @@ APPS = 'application=~"$application"'
 # --------------------------------------------------------------------------------------------------
 def system_health() -> dict:
     return dashboard("rp-system-health", "RiskPulse — System health", ["overview"], [
-        stat("Components up", f'sum(up{{job=~"riskpulse-.*"}})', 0, 0, 4, 4, steps=[("red", None), ("green", 9)]),
-        stat("Components down", f'count(up{{job=~"riskpulse-.*"}} == 0) or vector(0)', 4, 0, 4, 4, steps=[("green", None), ("red", 1)]),
+        stat("Components up", 'sum(up{job=~"riskpulse-.*"})', 0, 0, 4, 4, steps=[("red", None), ("green", 9)]),
+        stat("Components down", 'count(up{job=~"riskpulse-.*"} == 0) or vector(0)', 4, 0, 4, 4, steps=[("green", None), ("red", 1)]),
         stat("Firing alerts", 'count(ALERTS{alertstate="firing", alertname!="Watchdog"}) or vector(0)', 8, 0, 4, 4, steps=[("green", None), ("orange", 1), ("red", 3)]),
         stat("Requests / s", f'sum(rate(http_server_requests_seconds_count{{{SPRING}, uri!~"/actuator.*"}}[2m]))', 12, 0, 4, 4, unit="reqps"),
         stat("p95 latency", f'histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{{{SPRING}, uri!~"/actuator.*"}}[5m])))', 16, 0, 4, 4, unit="s", steps=[("green", None), ("orange", 1), ("red", 2)]),
@@ -177,7 +177,7 @@ def cluster() -> dict:
 def load_scalability() -> dict:
     ns = 'namespace="riskpulse"'
     return dashboard("rp-load-scalability", "RiskPulse — Load & scalability", ["load", "hpa"], [
-        stat("Gateway req/s", f'sum(rate(http_server_requests_seconds_count{{application="api-gateway", uri!~"/actuator.*"}}[1m]))', 0, 0, 4, 4, unit="reqps"),
+        stat("Gateway req/s", 'sum(rate(http_server_requests_seconds_count{application="api-gateway", uri!~"/actuator.*"}[1m]))', 0, 0, 4, 4, unit="reqps"),
         stat("Gateway p95", 'histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application="api-gateway", uri!~"/actuator.*"}[1m])))', 4, 0, 4, 4, unit="s", steps=[("green", None), ("orange", 1), ("red", 2)]),
         stat("Gateway 5xx ratio", 'sum(rate(http_server_requests_seconds_count{application="api-gateway", status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count{application="api-gateway"}[1m]))', 8, 0, 4, 4, unit="percentunit", steps=[("green", None), ("orange", 0.01), ("red", 0.05)]),
         stat("Current replicas (all HPAs)", f'sum(kube_horizontalpodautoscaler_status_current_replicas{{{ns}}})', 12, 0, 4, 4),
