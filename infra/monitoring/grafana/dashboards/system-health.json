@@ -612,7 +612,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "riskpulse_review_queue_size",
+          "expr": "fintech_risk_reviews_pending",
           "legendFormat": "",
           "refId": "A",
           "instant": true
@@ -728,7 +728,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(riskpulse_transactions_total[5m])) * 60",
+          "expr": "sum(rate(fintech_transactions_created_total[5m])) * 60",
           "legendFormat": "",
           "refId": "A",
           "instant": true

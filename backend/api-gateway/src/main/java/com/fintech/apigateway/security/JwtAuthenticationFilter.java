@@ -22,6 +22,7 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String ERROR_ATTRIBUTE = "auth.error";
+    public static final String CLAIMS_ATTRIBUTE = "auth.claims";
 
     private final SecretKey key;
 
@@ -44,6 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .parseSignedClaims(header.substring(7)).getPayload();
                 String role = claims.get("role", String.class);
                 if (role != null && claims.getSubject() != null) {
+                    request.setAttribute(CLAIMS_ATTRIBUTE, claims);   // relayed as X-User-* by IdentityRelay
                     SecurityContextHolder.getContext().setAuthentication(
                             new UsernamePasswordAuthenticationToken(
                                     claims.getSubject(), null,

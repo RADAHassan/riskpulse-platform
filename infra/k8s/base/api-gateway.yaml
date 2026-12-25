@@ -63,22 +63,20 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JAVA_TOOL_OPTIONS } }
             - name: SERVER_PORT
               value: "8080"
-            - name: JWT_ISSUER
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_ISSUER } }
-            - name: JWT_JWKS_URI
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_JWKS_URI } }
             - name: AUDIT_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }
-            - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
+            - name: NOTIFICATION_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: JWT_SECRET } }
             - name: CORS_ALLOWED_ORIGINS
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: CORS_ALLOWED_ORIGINS } }
-            - name: TRUST_FORWARDED_FOR
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: TRUST_FORWARDED_FOR } }
-            - name: RATE_LIMIT_IP_PER_MIN
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RATE_LIMIT_IP_PER_MIN } }
-            - name: RATE_LIMIT_USER_PER_MIN
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RATE_LIMIT_USER_PER_MIN } }
+            - name: RATE_LIMIT_LOGIN_PER_MINUTE
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RATE_LIMIT_LOGIN_PER_MINUTE } }
+            - name: RATE_LIMIT_DEFAULT_PER_MINUTE
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RATE_LIMIT_DEFAULT_PER_MINUTE } }
             - name: AUTH_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUTH_SERVICE_URL } }
             - name: CUSTOMER_SERVICE_URL
@@ -87,10 +85,8 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: TRANSACTION_SERVICE_URL } }
             - name: RISK_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RISK_SERVICE_URL } }
-            - name: NOTIFICATION_SERVICE_URL
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
-            - name: ML_SERVING_URL
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVING_URL } }
+            - name: ML_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVICE_URL } }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -24,15 +24,18 @@ public class ReviewService {
 
     private final HumanReviewRepository reviews;
     private final TransactionDecisionClient transactionClient;
+    private final AuditClient audit;
     private final MeterRegistry metrics;
     private final TransactionTemplate tx;
 
     public ReviewService(HumanReviewRepository reviews,
                          TransactionDecisionClient transactionClient,
+                         AuditClient audit,
                          MeterRegistry metrics,
                          PlatformTransactionManager txManager) {
         this.reviews = reviews;
         this.transactionClient = transactionClient;
+        this.audit = audit;
         this.metrics = metrics;
         this.tx = new TransactionTemplate(txManager);
     }
@@ -52,6 +55,8 @@ public class ReviewService {
     /** R-03 : verdict sous verrou, puis notification de transaction-service après commit. */
     public ReviewResponse verdict(UUID id, UUID analystId, VerdictRequest req, String correlationId) {
         ReviewResponse result = recordVerdict(id, analystId, req);
+        audit.reviewVerdict(result.transactionId(), id, analystId, result.verdict().name(),
+                result.assessment().modelVersion(), correlationId);
 
         try {
             transactionClient.applyDecision(result.transactionId(), result.verdict(),

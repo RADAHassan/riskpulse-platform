@@ -62,3 +62,4 @@ mlops/pipeline/mlflow-local.db
 mlops/pipeline/mlruns/
 *.db
 .scratch*
+*.tsbuildinfo

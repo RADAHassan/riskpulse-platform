@@ -24,21 +24,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [common, api-gateway, auth-service, customer-service, transaction-service, risk-service, notification-service, audit-service]
+        module: [api-gateway, Authentification-Service, customer-service, transaction-service, risk-service, notification_service, audit-service]
+    # some context tests connect to PostgreSQL on localhost:5433 (port of backend/docker-compose.yml);
+    # customer-service and transaction-service also start their own database with Testcontainers
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env: { POSTGRES_USER: fintech, POSTGRES_PASSWORD: ci-only-db-password, POSTGRES_DB: postgres }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fintech -d postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DB_USER: fintech
+      DB_PASSWORD: ci-only-db-password
     steps:
       - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: "21", cache: maven }
-      - name: mvn verify (unit + WebMvc + Testcontainers, JaCoCo gate 60 % lines)
+      - name: Create the service databases
+        run: |
+          for db in auth_db customer_db transaction_db risk_db notification_db audit_db; do
+            PGPASSWORD="$DB_PASSWORD" psql -h localhost -p 5433 -U fintech -d postgres -c "CREATE DATABASE $db"
+          done
+      - name: Random secrets for this run (never logged)
+        run: |
+          rnd() { openssl rand -base64 48 | tr -d '+/=
+' | cut -c1-"$1"; }
+          for v in JWT_SECRET:62 INTERNAL_SERVICE_TOKEN:40; do
+            s="$(rnd "${v#*:}")"; echo "::add-mask::$s"; echo "${v%%:*}=$s" >> "$GITHUB_ENV"
+          done
+          p="$(rnd 16)a1"; echo "::add-mask::$p"
+          { echo "ADMIN_BOOTSTRAP_EMAIL=admin@ci.local"; echo "ADMIN_BOOTSTRAP_PASSWORD=$p"; } >> "$GITHUB_ENV"
+      - name: mvn verify (unit + WebMvc + Testcontainers)
         working-directory: backend
         run: ./mvnw -B -ntp -pl ${{ matrix.module }} -am verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: jacoco-${{ matrix.module }}
-          path: backend/${{ matrix.module }}/target/site/jacoco/
+          name: surefire-${{ matrix.module }}
+          path: backend/${{ matrix.module }}/target/surefire-reports/
           if-no-files-found: ignore
 
   frontend:

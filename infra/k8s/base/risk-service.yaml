@@ -63,24 +63,20 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JAVA_TOOL_OPTIONS } }
             - name: SERVER_PORT
               value: "8084"
-            - name: JWT_ISSUER
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_ISSUER } }
-            - name: JWT_JWKS_URI
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_JWKS_URI } }
             - name: AUDIT_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }
-            - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
-            - name: SPRING_DATASOURCE_URL
-              value: jdbc:postgresql://postgres:5432/risk
-            - name: SPRING_DATASOURCE_USERNAME
-              value: risk_user
-            - name: SPRING_DATASOURCE_PASSWORD
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_RISK_PASSWORD } }
-            - name: ML_SERVING_URL
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVING_URL } }
             - name: NOTIFICATION_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/risk
+            - name: DB_USER
+              value: risk_user
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_RISK_PASSWORD } }
+            - name: ML_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVICE_URL } }
             - name: TRANSACTION_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: TRANSACTION_SERVICE_URL } }
           securityContext:

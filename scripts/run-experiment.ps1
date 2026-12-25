@@ -25,16 +25,16 @@ $out = Join-Path $root "infra/load-tests/results/$Scenario"
 New-Item -ItemType Directory -Force $out | Out-Null
 $deployments = 'api-gateway', 'auth-service', 'customer-service', 'transaction-service', 'risk-service', 'notification-service', 'audit-service', 'ml-serving', 'frontend'
 function Step($t) { Write-Host "==> $t" -ForegroundColor Cyan }
-function Pw { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((kubectl -n $Namespace get secret riskpulse-secrets -o jsonpath='{.data.SEED_ADMIN_PASSWORD}'))) }
 
 Step 'Load-test mode: raising the gateway rate limits (restored at the end)'
-$oldIp = kubectl -n $Namespace get cm riskpulse-config -o jsonpath='{.data.RATE_LIMIT_IP_PER_MIN}'
-$oldUser = kubectl -n $Namespace get cm riskpulse-config -o jsonpath='{.data.RATE_LIMIT_USER_PER_MIN}'
-kubectl -n $Namespace patch cm riskpulse-config --type merge -p '{"data":{"RATE_LIMIT_IP_PER_MIN":"1000000","RATE_LIMIT_USER_PER_MIN":"1000000"}}' | Out-Null
+$oldLogin = kubectl -n $Namespace get cm riskpulse-config -o jsonpath='{.data.RATE_LIMIT_LOGIN_PER_MINUTE}'
+$oldDefault = kubectl -n $Namespace get cm riskpulse-config -o jsonpath='{.data.RATE_LIMIT_DEFAULT_PER_MINUTE}'
+$patch = Join-Path $env:TEMP 'rp-ratelimit.json'
+Set-Content -Path $patch -Encoding ascii -Value '{"data":{"RATE_LIMIT_LOGIN_PER_MINUTE":"1000000","RATE_LIMIT_DEFAULT_PER_MINUTE":"1000000"}}'
+kubectl -n $Namespace patch cm riskpulse-config --type merge --patch-file $patch | Out-Null
 kubectl -n $Namespace rollout restart deploy/api-gateway | Out-Null
 kubectl -n $Namespace rollout status deploy/api-gateway --timeout=300s | Out-Null
 
-$password = Pw
 $samples = Join-Path $out 'samples.csv'
 $header = 'epoch,iso,cpu_m,mem_mi,' + (($deployments | ForEach-Object { "replicas_$_" }) -join ',')
 Set-Content -Path $samples -Value $header -Encoding ascii
@@ -58,7 +58,7 @@ $sampler = Start-Job -ArgumentList $samples, $Namespace, ($deployments -join ','
 }
 
 $k6csv = Join-Path $out 'k6.csv'
-$k6env = @('-e', "BASE_URL=$Base", '-e', "HOST_HEADER=$HostHeader", '-e', "ADMIN_PASSWORD=$password")
+$k6env = @('-e', "BASE_URL=$Base", '-e', "HOST_HEADER=$HostHeader")
 $events = Join-Path $out 'events.log'
 Remove-Item $events -ErrorAction SilentlyContinue
 try {
@@ -83,7 +83,8 @@ try {
 } finally {
     Stop-Job $sampler -ErrorAction SilentlyContinue; Remove-Job $sampler -Force -ErrorAction SilentlyContinue
     Step 'Restoring the rate limits'
-    kubectl -n $Namespace patch cm riskpulse-config --type merge -p "{\"data\":{\"RATE_LIMIT_IP_PER_MIN\":\"$oldIp\",\"RATE_LIMIT_USER_PER_MIN\":\"$oldUser\"}}" | Out-Null
+    Set-Content -Path $patch -Encoding ascii -Value "{`"data`":{`"RATE_LIMIT_LOGIN_PER_MINUTE`":`"$oldLogin`",`"RATE_LIMIT_DEFAULT_PER_MINUTE`":`"$oldDefault`"}}"
+    kubectl -n $Namespace patch cm riskpulse-config --type merge --patch-file $patch | Out-Null
     kubectl -n $Namespace rollout restart deploy/api-gateway | Out-Null
 }
 

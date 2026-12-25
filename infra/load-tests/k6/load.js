@@ -1,26 +1,20 @@
 // k6 load profile: Normal -> High -> Overload -> Recovery, through the real decision pipeline
-// (gateway -> transaction -> risk -> ml-serving -> audit/notification).
+// (gateway -> transaction -> customer (I-01/I-02) -> risk -> ml-service -> audit).
 //
 //   PROFILE=phases (default)  4 phases, tagged phase=normal|high|overload|recovery
 //   PROFILE=steady            constant load (chaos experiments), tag phase=steady, DURATION=... (default 120s)
 //
-//   k6 run -e BASE_URL=http://localhost:8088 -e HOST_HEADER=riskpulse.localtest.me -e ADMIN_PASSWORD=... infra/load-tests/k6/load.js
+//   k6 run -e BASE_URL=http://localhost:8088 -e HOST_HEADER=riskpulse.localtest.me infra/load-tests/k6/load.js
+// setup() registers CLIENTS throw-away clients (default 40): raise RATE_LIMIT_LOGIN_PER_MINUTE first (run-experiment.ps1 does).
 // Optional: -o experimental-prometheus-rw with K6_PROMETHEUS_RW_SERVER_URL=http://<prometheus>:9090/api/v1/write
-import http from 'k6/http';
 import { check } from 'k6';
-import { SharedArray } from 'k6/data';
 import { Counter } from 'k6/metrics';
+import { amounts, deposit, onboardClients } from './lib.js';
 
-const BASE = __ENV.BASE_URL || 'http://localhost:8088';
-const HOST = __ENV.HOST_HEADER || '';
 const PROFILE = __ENV.PROFILE || 'phases';
 const T = (name, def) => __ENV[name] || def;
-
-const rows = new SharedArray('demo', () =>
-  open('../../../ml/artifacts/demo_transactions.csv').split('\n').slice(1).filter((l) => l.trim()).map((l) => {
-    const c = l.split(',');
-    return { amount: parseFloat(c[0]), features: c.slice(1, 29).map(parseFloat) };
-  }));
+// one client per VU of the largest phase: the per-user rate limit of the gateway stays meaningful
+const POOL = Number(T('CLIENTS', 40));
 
 const decisions = new Counter('decisions');
 
@@ -60,25 +54,13 @@ export const options = {
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
 
-function headers(token) {
-  const h = { 'Content-Type': 'application/json' };
-  if (token) h.Authorization = `Bearer ${token}`;
-  if (HOST) h.Host = HOST;
-  return h;
-}
-
 export function setup() {
-  const res = http.post(`${BASE}/api/auth/login`, JSON.stringify({ username: __ENV.ADMIN_USER || 'admin', password: __ENV.ADMIN_PASSWORD }),
-    { headers: headers() });
-  if (res.status !== 200) throw new Error(`login failed: ${res.status} ${res.body}`);
-  return { token: res.json('accessToken') };
+  return { clients: onboardClients(POOL, 'load') };
 }
 
 export default function (data) {
-  const row = rows[Math.floor(Math.random() * rows.length)];
-  const res = http.post(`${BASE}/api/transactions`, JSON.stringify({
-    customerId: '00000000-0000-4000-8000-000000000001', amount: row.amount, features: row.features, merchant: 'k6-load',
-  }), { headers: headers(data.token) });
+  const client = data.clients[(__VU - 1) % data.clients.length];
+  const res = deposit(client, amounts[Math.floor(Math.random() * amounts.length)]);
   const ok = check(res, { 'accepted (201)': (r) => r.status === 201 });
-  if (ok) decisions.add(1, { decision: res.json('decision') });
+  if (ok) decisions.add(1, { status: res.json('status') });
 }

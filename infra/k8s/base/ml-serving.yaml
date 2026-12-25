@@ -60,7 +60,7 @@ spec:
             - { name: http, containerPort: 8000 }
           env:
             - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
             - name: MLFLOW_TRACKING_URI
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: MLFLOW_TRACKING_URI } }
             - name: MODEL_URI

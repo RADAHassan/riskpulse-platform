@@ -70,6 +70,9 @@ public class SecurityConfig {
                         // risk-service et audit-service
                         .requestMatchers("/api/v1/risk/**").hasRole("ANALYST")
                         .requestMatchers("/api/v1/audit/**").hasRole("ADMIN")
+                        // lecture du modèle ML (rapport, projections) : personnel seulement, jamais /predict
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ml/model/**", "/api/v1/ml/projections")
+                        .hasAnyRole("ANALYST", "ADMIN")
 
                         // Tout le reste (dont /internal/**) est fermé
                         .anyRequest().denyAll())

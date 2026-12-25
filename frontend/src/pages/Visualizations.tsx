@@ -20,7 +20,7 @@ const MODES: Array<{ id: ColorMode; label: string }> = [
 ]
 
 export function Visualizations() {
-  const { data, error, loading } = useAsync(() => api<Projections>('/api/ml/projections'), [])
+  const { data, error, loading } = useAsync(() => api<Projections>('/api/v1/ml/projections'), [])
   const [proj, setProj] = useState<Projection>('umap')
   const [mode, setMode] = useState<ColorMode>('class')
   const [onlyInteresting, setOnlyInteresting] = useState(false)

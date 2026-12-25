@@ -29,23 +29,25 @@ def spring(name, port, db=None, extra_env=None):
 
 WORKLOADS = [
     spring("api-gateway", 8080, extra_env={
-        "CORS_ALLOWED_ORIGINS": ("cfg", "CORS_ALLOWED_ORIGINS"), "TRUST_FORWARDED_FOR": ("cfg", "TRUST_FORWARDED_FOR"),
-        "RATE_LIMIT_IP_PER_MIN": ("cfg", "RATE_LIMIT_IP_PER_MIN"), "RATE_LIMIT_USER_PER_MIN": ("cfg", "RATE_LIMIT_USER_PER_MIN"),
+        "JWT_SECRET": ("sec", "JWT_SECRET"), "CORS_ALLOWED_ORIGINS": ("cfg", "CORS_ALLOWED_ORIGINS"),
+        "RATE_LIMIT_LOGIN_PER_MINUTE": ("cfg", "RATE_LIMIT_LOGIN_PER_MINUTE"),
+        "RATE_LIMIT_DEFAULT_PER_MINUTE": ("cfg", "RATE_LIMIT_DEFAULT_PER_MINUTE"),
         "AUTH_SERVICE_URL": ("cfg", "AUTH_SERVICE_URL"), "CUSTOMER_SERVICE_URL": ("cfg", "CUSTOMER_SERVICE_URL"),
         "TRANSACTION_SERVICE_URL": ("cfg", "TRANSACTION_SERVICE_URL"), "RISK_SERVICE_URL": ("cfg", "RISK_SERVICE_URL"),
-        "NOTIFICATION_SERVICE_URL": ("cfg", "NOTIFICATION_SERVICE_URL"), "AUDIT_SERVICE_URL": ("cfg", "AUDIT_SERVICE_URL"),
-        "ML_SERVING_URL": ("cfg", "ML_SERVING_URL")}),
+        "ML_SERVICE_URL": ("cfg", "ML_SERVICE_URL")}),
     spring("auth-service", 8081, "auth", {
-        "JWT_PRIVATE_KEY": ("sec", "JWT_PRIVATE_KEY"), "JWT_PUBLIC_KEY": ("sec", "JWT_PUBLIC_KEY"),
-        "JWT_KEY_ID": ("cfg", "JWT_KEY_ID"), "SEED_ADMIN_PASSWORD": ("sec", "SEED_ADMIN_PASSWORD"),
-        "SEED_ANALYST_PASSWORD": ("sec", "SEED_ANALYST_PASSWORD")}),
+        "JWT_SECRET": ("sec", "JWT_SECRET"), "JWT_EXPIRATION_SECONDS": ("cfg", "JWT_EXPIRATION_SECONDS"),
+        "ADMIN_BOOTSTRAP_EMAIL": ("cfg", "ADMIN_BOOTSTRAP_EMAIL"), "ADMIN_BOOTSTRAP_PASSWORD": ("sec", "ADMIN_BOOTSTRAP_PASSWORD"),
+        "CORS_ALLOWED_ORIGINS": ("cfg", "CORS_ALLOWED_ORIGINS")}),
     spring("customer-service", 8082, "customer"),
-    spring("transaction-service", 8083, "transaction", {"RISK_SERVICE_URL": ("cfg", "RISK_SERVICE_URL")}),
+    spring("transaction-service", 8083, "transaction", {
+        "JWT_SECRET": ("sec", "JWT_SECRET"), "CUSTOMER_SERVICE_URL": ("cfg", "CUSTOMER_SERVICE_URL"),
+        "RISK_SERVICE_URL": ("cfg", "RISK_SERVICE_URL")}),
     spring("risk-service", 8084, "risk", {
-        "ML_SERVING_URL": ("cfg", "ML_SERVING_URL"), "NOTIFICATION_SERVICE_URL": ("cfg", "NOTIFICATION_SERVICE_URL"),
-        "TRANSACTION_SERVICE_URL": ("cfg", "TRANSACTION_SERVICE_URL")}),
-    spring("notification-service", 8085, "notification"),
-    spring("audit-service", 8086, "audit"),
+        "ML_SERVICE_URL": ("cfg", "ML_SERVICE_URL"), "TRANSACTION_SERVICE_URL": ("cfg", "TRANSACTION_SERVICE_URL")}),
+    spring("notification-service", 8085, "notification", {
+        "MAIL_HOST": ("cfg", "MAIL_HOST"), "MAIL_PORT": ("cfg", "MAIL_PORT")}),
+    spring("audit-service", 8086, "audit", {"JWT_SECRET": ("sec", "JWT_SECRET")}),
     {"name": "ml-serving", "port": 8000, "kind": "python", "db": None, "user": 10001,
      "env": {"MLFLOW_TRACKING_URI": ("cfg", "MLFLOW_TRACKING_URI"), "MODEL_URI": ("cfg", "MODEL_URI"),
              "MLFLOW_HTTP_REQUEST_TIMEOUT": ("lit", "10"), "MLFLOW_HTTP_REQUEST_MAX_RETRIES": ("lit", "1")},
@@ -62,19 +64,22 @@ def env_block(w: dict) -> str:
     if w["kind"] == "spring":
         lines += ["- name: JAVA_TOOL_OPTIONS", "  valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JAVA_TOOL_OPTIONS } }",
                   "- name: SERVER_PORT", f"  value: \"{w['port']}\"",
-                  "- name: JWT_ISSUER", "  valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_ISSUER } }",
-                  "- name: JWT_JWKS_URI", "  valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_JWKS_URI } }",
-                  "- name: AUDIT_SERVICE_URL", "  valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }"]
-    if w["kind"] in ("spring", "python"):
-        lines += ["- name: SERVICE_KEY", "  valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }"]
+                  "- name: AUDIT_SERVICE_URL", "  valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }",
+                  "- name: NOTIFICATION_SERVICE_URL",
+                  "  valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }",
+                  # X-Service-Token between services (team API contract, section 7.3)
+                  "- name: INTERNAL_SERVICE_TOKEN",
+                  "  valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }"]
+    if w["kind"] == "python":  # ml-serving accepts the same token (X-Service-Token)
+        lines += ["- name: SERVICE_KEY", "  valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }"]
     if w["db"]:
         db = w["db"]
-        lines += ["- name: SPRING_DATASOURCE_URL", f"  value: jdbc:postgresql://postgres:5432/{db}",
-                  "- name: SPRING_DATASOURCE_USERNAME", f"  value: {db}_user",
-                  "- name: SPRING_DATASOURCE_PASSWORD",
+        lines += ["- name: DB_URL", f"  value: jdbc:postgresql://postgres:5432/{db}",
+                  "- name: DB_USER", f"  value: {db}_user",
+                  "- name: DB_PASSWORD",
                   f"  valueFrom: {{ secretKeyRef: {{ name: riskpulse-secrets, key: POSTGRES_{db.upper()}_PASSWORD }} }}"]
     for key, (src, ref) in w["env"].items():
-        if key in ("JAVA_TOOL_OPTIONS", "SERVICE_KEY", "AUDIT_SERVICE_URL", "JWT_ISSUER", "JWT_JWKS_URI"):
+        if key in ("JAVA_TOOL_OPTIONS", "INTERNAL_SERVICE_TOKEN", "AUDIT_SERVICE_URL", "NOTIFICATION_SERVICE_URL"):
             continue
         lines.append(f"- name: {key}")
         if src == "cfg":
@@ -256,20 +261,20 @@ metadata:
   labels: {{ app.kubernetes.io/part-of: riskpulse }}
 data:
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
-  JWT_ISSUER: riskpulse-auth
-  JWT_KEY_ID: rp-k8s-1
-  JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+  JWT_EXPIRATION_SECONDS: "1800"
+  ADMIN_BOOTSTRAP_EMAIL: admin@riskpulse.local
   AUDIT_SERVICE_URL: http://audit-service:8086
   AUTH_SERVICE_URL: http://auth-service:8081
   CUSTOMER_SERVICE_URL: http://customer-service:8082
   TRANSACTION_SERVICE_URL: http://transaction-service:8083
   RISK_SERVICE_URL: http://risk-service:8084
   NOTIFICATION_SERVICE_URL: http://notification-service:8085
-  ML_SERVING_URL: http://ml-serving:8000
+  ML_SERVICE_URL: http://ml-serving:8000
   CORS_ALLOWED_ORIGINS: http://riskpulse.localtest.me:8088
-  TRUST_FORWARDED_FOR: "true"
-  RATE_LIMIT_IP_PER_MIN: "300"
-  RATE_LIMIT_USER_PER_MIN: "600"
+  RATE_LIMIT_LOGIN_PER_MINUTE: "5"
+  RATE_LIMIT_DEFAULT_PER_MINUTE: "100"
+  MAIL_HOST: localhost
+  MAIL_PORT: "1025"
   MLFLOW_TRACKING_URI: http://mlflow:5000
   MODEL_URI: models:/riskpulse-fraud@champion
 """

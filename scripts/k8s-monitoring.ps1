@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param([string]$ChartVersion = '93.10.0')
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # helm/kubectl write progress to stderr; exit codes are checked explicitly
 $root = Split-Path -Parent $PSScriptRoot
 $mon = Join-Path $root 'infra/monitoring'
 function Step($t) { Write-Host "==> $t" -ForegroundColor Cyan }

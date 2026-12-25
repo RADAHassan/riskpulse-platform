@@ -138,7 +138,7 @@ spec:
             runbook: "docs/runbook.md#highmluncertainty"
 
         - alert: ReviewQueueGrowing
-          expr: riskpulse_review_queue_size > 25 and deriv(riskpulse_review_queue_size[15m]) > 0
+          expr: fintech_risk_reviews_pending > 25 and deriv(fintech_risk_reviews_pending[15m]) > 0
           for: 10m
           labels: { severity: warning, application: risk-service }
           annotations:
@@ -147,11 +147,11 @@ spec:
             runbook: "docs/runbook.md#reviewqueuegrowing"
 
         - alert: MlServingFallbackActive
-          expr: increase(riskpulse_risk_fallbacks_total[5m]) > 0
+          expr: increase(fintech_risk_ml_fallback_total[5m]) > 0
           for: 1m
           labels: { severity: warning, application: risk-service }
           annotations:
-            summary: "Decisions are taken by the HUMAN_REVIEW fallback (ml-serving unavailable)"
+            summary: "Decisions are taken by the REVIEW fallback (ml-serving unavailable)"
             description: "risk-service could not reach ml-serving: transactions are sent to human review instead of being scored."
             runbook: "docs/runbook.md#mlservingfallbackactive"
 
@@ -165,7 +165,7 @@ spec:
             runbook: "docs/runbook.md#circuitbreakeropen"
 
         - alert: AuditTrailGap
-          expr: increase(riskpulse_audit_failures_total[10m]) > 0
+          expr: increase(fintech_risk_audit_failed_total[10m]) > 0
           for: 1m
           labels: { severity: warning }
           annotations:

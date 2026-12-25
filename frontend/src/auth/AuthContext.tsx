@@ -1,47 +1,37 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { login as apiLogin, logout as apiLogout, restoreSession, session } from '../api/client'
-import type { Role, TokenResponse } from '../api/types'
+import { login as apiLogin, logout as apiLogout, session, type SessionUser } from '../api/client'
+import type { Role } from '../api/types'
 
 interface AuthState {
-  user: TokenResponse | null
-  /** true while the stored refresh token is being exchanged after a page reload */
-  restoring: boolean
-  login: (username: string, password: string) => Promise<void>
-  logout: () => Promise<void>
+  user: SessionUser | null
+  login: (email: string, password: string) => Promise<SessionUser>
+  logout: () => void
   hasRole: (...roles: Role[]) => boolean
 }
 
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<TokenResponse | null>(session.user)
-  const [restoring, setRestoring] = useState<boolean>(!session.user && session.refreshToken !== null)
+  const [user, setUser] = useState<SessionUser | null>(session.user)
 
   useEffect(() => {
     const unsubscribe = session.subscribe(setUser)
-    if (restoring) {
-      void restoreSession().finally(() => setRestoring(false))
+    // drop the session when the 30-minute token expires
+    const timer = window.setInterval(() => {
+      if (session.stored && !session.accessToken) session.clear()
+    }, 30_000)
+    return () => {
+      unsubscribe()
+      window.clearInterval(timer)
     }
-    return unsubscribe
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, [])
 
-  const login = useCallback(async (username: string, password: string) => {
-    await apiLogin(username, password)
-  }, [])
-  const logout = useCallback(async () => {
-    await apiLogout()
-  }, [])
+  const login = useCallback((email: string, password: string) => apiLogin(email, password), [])
+  const logout = useCallback(() => apiLogout(), [])
 
   const value = useMemo<AuthState>(
-    () => ({
-      user,
-      restoring,
-      login,
-      logout,
-      hasRole: (...roles: Role[]) => user !== null && roles.includes(user.role),
-    }),
-    [user, restoring, login, logout],
+    () => ({ user, login, logout, hasRole: (...roles: Role[]) => user !== null && roles.includes(user.role) }),
+    [user, login, logout],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -63,20 +63,20 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JAVA_TOOL_OPTIONS } }
             - name: SERVER_PORT
               value: "8086"
-            - name: JWT_ISSUER
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_ISSUER } }
-            - name: JWT_JWKS_URI
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_JWKS_URI } }
             - name: AUDIT_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }
-            - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
-            - name: SPRING_DATASOURCE_URL
+            - name: NOTIFICATION_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
+            - name: DB_URL
               value: jdbc:postgresql://postgres:5432/audit
-            - name: SPRING_DATASOURCE_USERNAME
+            - name: DB_USER
               value: audit_user
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_AUDIT_PASSWORD } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: JWT_SECRET } }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

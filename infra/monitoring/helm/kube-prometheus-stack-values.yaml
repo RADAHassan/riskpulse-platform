@@ -84,8 +84,6 @@ grafana:
     auth.anonymous: { enabled: false }
     analytics: { reporting_enabled: false, check_for_updates: false }
     security: { cookie_samesite: strict }
-  additionalDataSources:
-    - { name: RiskPulse-Prometheus, uid: prometheus, type: prometheus, access: proxy, url: "http://kps-prometheus:9090", isDefault: false, editable: false }
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { cpu: 500m, memory: 384Mi }

@@ -25,13 +25,10 @@ function New-Secret([int]$bytes = 24) {
     return ([Convert]::ToBase64String($buf) -replace '[+/=]', 'x')
 }
 
-$keys = & java (Join-Path $PSScriptRoot 'GenKeys.java')
-if ($LASTEXITCODE -ne 0) { throw 'a JDK is required to generate the JWT key pair' }
-$kv = @{}; $keys | ForEach-Object { $a, $b = $_ -split '=', 2; $kv[$a] = $b }
 $mlflowPw = New-Secret
 $values = [ordered]@{
-    SERVICE_KEY = New-Secret 32; JWT_PRIVATE_KEY = $kv['JWT_PRIVATE_KEY']; JWT_PUBLIC_KEY = $kv['JWT_PUBLIC_KEY']
-    SEED_ADMIN_PASSWORD = New-Secret 18; SEED_ANALYST_PASSWORD = New-Secret 18
+    JWT_SECRET = New-Secret 48; INTERNAL_SERVICE_TOKEN = New-Secret 32
+    ADMIN_BOOTSTRAP_PASSWORD = (New-Secret 15) + 'a1'; ANALYST_PASSWORD = (New-Secret 15) + 'a1'
     POSTGRES_PASSWORD = New-Secret; POSTGRES_EXPORTER_PASSWORD = New-Secret; POSTGRES_MLFLOW_PASSWORD = $mlflowPw
     MLFLOW_BACKEND_STORE_URI = "postgresql+psycopg2://mlflow_user:$mlflowPw@postgres:5432/mlflow"
 }
@@ -50,4 +47,4 @@ try {
 } finally {
     Remove-Item -Force $tmp.FullName
 }
-Write-Host "SealedSecret written to $Output (safe to commit). Admin password (shown once): $($values['SEED_ADMIN_PASSWORD'])" -ForegroundColor Green
+Write-Host "SealedSecret written to $Output (safe to commit). Admin password (shown once): $($values['ADMIN_BOOTSTRAP_PASSWORD'])" -ForegroundColor Green

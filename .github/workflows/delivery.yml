@@ -55,7 +55,7 @@ jobs:
       - name: hadolint (warning threshold, blocking)
         run: |
           fail=0
-          for f in backend/Dockerfile frontend/Dockerfile mlops/serving/Dockerfile mlops/pipeline/Dockerfile mlops/mlflow/Dockerfile infra/docker/alert-sink/Dockerfile; do
+          for f in backend/Dockerfile.platform frontend/Dockerfile mlops/serving/Dockerfile mlops/pipeline/Dockerfile mlops/mlflow/Dockerfile infra/docker/alert-sink/Dockerfile; do
             echo "== $f"
             docker run --rm -i -v "$PWD/.hadolint.yaml:/.hadolint.yaml:ro" hadolint/hadolint:v2.15.1 hadolint --config /.hadolint.yaml - < "$f" || fail=1
           done
@@ -75,13 +75,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: api-gateway, file: backend/Dockerfile, args: "MODULE=api-gateway PORT=8080" }
-          - { name: auth-service, file: backend/Dockerfile, args: "MODULE=auth-service PORT=8081" }
-          - { name: customer-service, file: backend/Dockerfile, args: "MODULE=customer-service PORT=8082" }
-          - { name: transaction-service, file: backend/Dockerfile, args: "MODULE=transaction-service PORT=8083" }
-          - { name: risk-service, file: backend/Dockerfile, args: "MODULE=risk-service PORT=8084" }
-          - { name: notification-service, file: backend/Dockerfile, args: "MODULE=notification-service PORT=8085" }
-          - { name: audit-service, file: backend/Dockerfile, args: "MODULE=audit-service PORT=8086" }
+          - { name: api-gateway, file: backend/Dockerfile.platform, args: "MODULE_DIR=api-gateway PORT=8080" }
+          - { name: auth-service, file: backend/Dockerfile.platform, args: "MODULE_DIR=Authentification-Service PORT=8081" }
+          - { name: customer-service, file: backend/Dockerfile.platform, args: "MODULE_DIR=customer-service PORT=8082" }
+          - { name: transaction-service, file: backend/Dockerfile.platform, args: "MODULE_DIR=transaction-service PORT=8083" }
+          - { name: risk-service, file: backend/Dockerfile.platform, args: "MODULE_DIR=risk-service PORT=8084" }
+          - { name: notification-service, file: backend/Dockerfile.platform, args: "MODULE_DIR=notification_service PORT=8085" }
+          - { name: audit-service, file: backend/Dockerfile.platform, args: "MODULE_DIR=audit-service PORT=8086" }
           - { name: ml-serving, file: mlops/serving/Dockerfile, args: "" }
           - { name: mlops-pipeline, file: mlops/pipeline/Dockerfile, args: "" }
           - { name: mlflow, file: mlops/mlflow/Dockerfile, args: "" }
@@ -211,7 +211,7 @@ jobs:
           checkov -d infra --framework kubernetes --quiet --compact --config-file .checkov.yaml -o json --output-file-path . || true
           checkov -d infra --framework kubernetes --quiet --compact --config-file .checkov.yaml
           checkov -d .github/workflows --framework github_actions --quiet --compact --config-file .checkov.yaml
-          checkov -f backend/Dockerfile -f frontend/Dockerfile -f mlops/serving/Dockerfile -f mlops/pipeline/Dockerfile -f mlops/mlflow/Dockerfile --framework dockerfile --quiet --compact --config-file .checkov.yaml
+          checkov -f backend/Dockerfile.platform -f frontend/Dockerfile -f mlops/serving/Dockerfile -f mlops/pipeline/Dockerfile -f mlops/mlflow/Dockerfile --framework dockerfile --quiet --compact --config-file .checkov.yaml
       - name: Record finding counts
         if: always()
         run: |
@@ -292,20 +292,21 @@ jobs:
         env:
           E2E_SKIP_PROM: "1"
         run: |
-          export ADMIN_PASSWORD="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.SEED_ADMIN_PASSWORD}' | base64 -d)"
-          export ANALYST_PASSWORD="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.SEED_ANALYST_PASSWORD}' | base64 -d)"
+          export ADMIN_EMAIL="$(kubectl -n $NS get cm riskpulse-config -o jsonpath='{.data.ADMIN_BOOTSTRAP_EMAIL}')"
+          export ADMIN_PASSWORD="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.ADMIN_BOOTSTRAP_PASSWORD}' | base64 -d)"
+          export ANALYST_PASSWORD="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.ANALYST_PASSWORD}' | base64 -d)"
           bash scripts/e2e.sh
       - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
       - name: "k6 smoke test (thresholds: p95 < 2 s, errors < 5 %)"
         id: k6
         run: |
-          export ADMIN_PASSWORD="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.SEED_ADMIN_PASSWORD}' | base64 -d)"
-          k6 run -e BASE_URL=http://localhost:8080 -e ADMIN_USER=admin -e ADMIN_PASSWORD="$ADMIN_PASSWORD" infra/load-tests/k6/smoke.js
+          k6 run -e BASE_URL=http://localhost:8080 infra/load-tests/k6/smoke.js
       - name: Fetch a token for the authenticated DAST scan
         id: token
         run: |
-          pw="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.SEED_ADMIN_PASSWORD}' | base64 -d)"
-          t=$(curl -fsS -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$pw\"}" | jq -r .accessToken)
+          email="$(kubectl -n $NS get cm riskpulse-config -o jsonpath='{.data.ADMIN_BOOTSTRAP_EMAIL}')"
+          pw="$(kubectl -n $NS get secret riskpulse-secrets -o jsonpath='{.data.ADMIN_BOOTSTRAP_PASSWORD}' | base64 -d)"
+          t=$(jq -n --arg e "$email" --arg p "$pw" '{email:$e,password:$p}' | curl -fsS -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d @- | jq -r .accessToken)
           echo "::add-mask::$t"
           echo "t=$t" >> "$GITHUB_OUTPUT"
       - name: OWASP ZAP baseline (UI)
@@ -319,7 +320,7 @@ jobs:
       - name: OWASP ZAP API scan (gateway OpenAPI)
         uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
         with:
-          target: http://localhost:8080/openapi.yaml
+          target: http://localhost:8080/docs/transaction/v3/api-docs
           format: openapi
           fail_action: false
           allow_issue_writing: false
