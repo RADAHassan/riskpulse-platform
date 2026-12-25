@@ -36,6 +36,34 @@ Total: 7,093 requests, 6,898 transactions decided, **0.49 % failed requests** ov
 - risk-service and transaction-service did not reach the 70 % CPU target: their time is spent waiting on the downstream
   calls, so CPU-based autoscaling is the wrong signal for them; a latency or queue-based metric (KEDA) is a next step.
 
-## Scenario `kill`: steady load + a random application pod killed every 8 s
+## Scenario `kill`: steady load (12 clients) + an application pod killed every 8 s
 
-Filled in from `infra/load-tests/results/kill/` (see the section below once the run is finished).
+Laptop profile: **one replica per service**. Raw data: `infra/load-tests/results/kill-1replica/` (`events.log` lists the
+killed pods).
+
+| Time (UTC) | Pod killed | Effect on clients |
+| :--- | :--- | :--- |
+| 16:24:51 – 16:25:08 | notification-service, audit-service ×2 | **none**: these services are off the synchronous decision path (calls are asynchronous / best effort) |
+| 16:25:17 | frontend (only replica; the ingress sends `/api` through it) | requests fail |
+| 16:25:26 | customer-service (only replica; transaction-service checks accounts through it) | requests fail with `503 SERVICE_UNAVAILABLE` (contract code) |
+| 16:26:04 | replacements ready | traffic back to normal **without any manual action** |
+
+| Measure | Value |
+| :--- | :--- |
+| Requests | 11,841 in 144 s (1,931 accepted before the outage, 384 after) |
+| Outage window | **40 s** (16:25:23 → 16:26:03), the start-up time of a Spring service on the laptop |
+| Error codes | 503 (9,493), 502 (35), 500 (1): fast refusals, never a wrong decision |
+| Recovery | automatic (ReplicaSet recreates the pod, readiness probe gates the traffic) |
+
+### Interpretation
+
+- Killing a component that is **not** on the synchronous path (notification, audit) is invisible to clients.
+- Killing the **only replica** of a component on the path (frontend, customer-service) interrupts the service for the time
+  a new pod needs to start (40 s here). The platform recovers on its own, and the error is explicit (`503`), never a silent
+  approval. The error rate by request count (80 %) is inflated: refused requests return in a few milliseconds, so k6 sends
+  many more of them during the outage than during normal operation.
+- This is why the `prod` overlay runs **at least 2 replicas** per service with a PodDisruptionBudget and anti-affinity:
+  losing one pod then leaves a ready replica behind the Service. A rerun with 2–3 replicas per service saturated the
+  laptop (the load generator could not finish its set-up), so that configuration is not measured here.
+- Rolling updates, which replace pods one at a time with `maxUnavailable: 0`, were measured with **0 failed requests**
+  ([`k8s-validation.md`](k8s-validation.md), run 1).

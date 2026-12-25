@@ -4,31 +4,31 @@
 
 | Risk | Control in RiskPulse |
 | :-- | :-- |
-| A01 Broken access control | Role gates (gateway + `@PreAuthorize`), ownership checks (BOLA) in customer/transaction/risk/notification, tests per role |
-| A02 Cryptographic failures | RS256 JWT, BCrypt, SHA-256 hash chain, secrets generated randomly, HSTS, no secret in Git |
-| A03 Injection | JPA parameter binding, Bean Validation, strict Pydantic schemas, log sanitising (`Masking.sanitize`), CSP |
-| A04 Insecure design | Threat model (STRIDE), decision invariants (uncertain ⇒ human review, failure ⇒ human review), fail-closed service key |
-| A05 Security misconfiguration | Read-only root FS, non-root, drop ALL caps, Pod Security `restricted`, Kyverno, Checkov / kube-linter gates, RFC 7807 without stack traces |
+| A01 Broken access control | Role rules per route at the gateway, role checks in the services, ownership checks (BOLA) in customer and transaction services, e2e tests per role |
+| A02 Cryptographic failures | HS256 JWT with a random ≥ 32-char secret, BCrypt, secrets generated randomly without defaults, HSTS, no secret in Git |
+| A03 Injection | JPA parameter binding, Bean Validation, strict Pydantic schemas, correlation ids validated before logging, CSP |
+| A04 Insecure design | Threat model (STRIDE), decision invariants (uncertain ⇒ human review, ML failure ⇒ human review), services refuse to start without their secrets |
+| A05 Security misconfiguration | Read-only root FS, non-root, drop ALL caps, Pod Security `restricted`, Kyverno, Checkov / kube-linter gates, one error format without stack traces |
 | A06 Vulnerable components | Dependency-Check, npm/pip audit, Trivy fs + image + Operator, Dependabot, pinned versions |
-| A07 Identification and authentication failures | 15 min tokens, rotating refresh tokens with reuse detection, lockout, uniform login errors, login rate limit |
-| A08 Software and data integrity failures | Signed images (cosign) verified at admission, SLSA provenance, SBOM, pinned action SHAs, append-only audit, model promotion gates |
-| A09 Logging and monitoring failures | Audit trail of decisions/reviews/auth events, Prometheus alerts (error rate, fallback, audit gaps), Grafana dashboards |
+| A07 Identification and authentication failures | 30 min tokens, uniform login errors (`INVALID_CREDENTIALS`), login rate limit per client IP, SIEM alert on 401 spikes |
+| A08 Software and data integrity failures | Signed images (cosign) verified at admission, SLSA provenance, SBOM, pinned action SHAs, append-only audit (DB triggers), model promotion gates |
+| A09 Logging and monitoring failures | Audit trail of model decisions, analyst verdicts and security incidents, Prometheus alerts (error rate, fallback, audit gaps, SIEM rules), SOAR playbook, Grafana dashboards |
 | A10 SSRF | No user-controlled outbound URLs; NetworkPolicy egress allow-list; ml-serving talks only to MLflow |
 
 ## OWASP API Security Top 10 (2023)
 
 | Risk | Control |
 | :-- | :-- |
-| API1 BOLA | `AuthenticatedUser.canAccessCustomer` in every resource endpoint; IT tests with two customers |
-| API2 Broken authentication | See A07; JWKS validation at the edge and in each service |
-| API3 Broken object property level authorisation | DTOs expose only intended fields; customers cannot set `segment`, role or `customerId` of others |
-| API4 Unrestricted resource consumption | Rate limits (IP, user, login), 1 MiB body, page size caps, batch cap, timeouts, HPA, limits |
-| API5 Broken function level authorisation | Admin-only: simulator, user creation, audit verification; staff-only: reviews, audit, model views |
-| API6 Unrestricted access to sensitive business flows | Simulator limited to ADMIN and capped (≤ 200); review resolution only once (409) and audited |
+| API1 BOLA | ownership from the validated user id in every resource endpoint (404 otherwise); e2e test with two clients |
+| API2 Broken authentication | See A07; signature checked at the gateway and again in transaction and audit services |
+| API3 Broken object property level authorisation | DTOs expose only intended fields; registration ignores any requested role; clients never see the `risk` details |
+| API4 Unrestricted resource consumption | Rate limits (login per IP, default per user), body limits, page size cap (100), batch cap, timeouts, HPA, limits |
+| API5 Broken function level authorisation | ADMIN: user creation, customer status, audit trail; ANALYST: review queue, all transactions; staff: model views; CLIENT only: transactions |
+| API6 Unrestricted access to sensitive business flows | Idempotency-Key on every transaction creation (replay / 409); a verdict only once (409) and audited |
 | API7 Server-side request forgery | See A10 |
 | API8 Security misconfiguration | Security headers, restricted CORS, `/internal` never exposed, actuator only inside the cluster |
-| API9 Improper inventory management | Public OpenAPI (`/openapi.yaml`) is the single exposed surface; ZAP API scan runs against it |
-| API10 Unsafe consumption of APIs | ml-serving answers validated (`MlResult`), unknown decision ⇒ human review, timeouts and circuit breaker |
+| API9 Improper inventory management | One OpenAPI document per service, aggregated by the gateway (`/swagger-ui.html`); ZAP API scan runs against it |
+| API10 Unsafe consumption of APIs | ml-service answers validated (range, model version), invalid answer ⇒ human review, timeout, retry and circuit breaker |
 
 ## SLSA (supply-chain levels)
 

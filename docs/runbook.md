@@ -20,7 +20,7 @@ URLs (kind): UI + API `http://riskpulse.localtest.me:8088`; Grafana / Prometheus
 Alert rules: `infra/monitoring/prometheus/rules/riskpulse-alerts.yml`. Severity `critical` pages, `warning` is handled in working hours.
 
 ### ServiceDown
-`kubectl -n riskpulse get pods`, `kubectl -n riskpulse describe pod <pod>`, `kubectl -n riskpulse logs deploy/<svc> --previous`. If the last rollout is the cause: `scripts/k8s-rollback.ps1 -Deployment <svc>`. While ml-serving is down the platform keeps deciding: every transaction goes to `HUMAN_REVIEW` (never approved).
+`kubectl -n riskpulse get pods`, `kubectl -n riskpulse describe pod <pod>`, `kubectl -n riskpulse logs deploy/<svc> --previous`. If the last rollout is the cause: `scripts/k8s-rollback.ps1 -Deployment <svc>`. While ml-serving is down the platform keeps deciding: every transaction goes to `REVIEW` with reason `ML_UNAVAILABLE` (never approved).
 
 ### PodFailure
 CrashLoopBackOff: read the previous logs (config/secret missing, DB unreachable, OOM). `ImagePullBackOff`: wrong tag, or Kyverno rejected an unsigned image (`kubectl get events -n riskpulse`). OOMKilled: raise the memory limit in `scripts/gen_k8s_base.py` and regenerate.
@@ -38,7 +38,7 @@ Raise `maxReplicas` (overlay) or the node capacity; check whether traffic is leg
 "Errors & alerts" dashboard: which service and endpoint. Compare with the last deployment (`kubectl rollout history`); roll back when it started with the rollout.
 
 ### CircuitBreakerOpen / MlServingFallbackActive
-risk-service cannot reach ml-serving. Check the ml-serving pods, the service key, the NetworkPolicy risk → ml-serving. Decisions made meanwhile are `HUMAN_REVIEW` cases: analysts clear them from the review queue.
+risk-service cannot reach ml-serving. Check the ml-serving pods, the service key, the NetworkPolicy risk → ml-serving. Decisions made meanwhile are `REVIEW` (`ML_UNAVAILABLE`) cases: analysts clear them from the review queue.
 
 ### HighMlUncertainty
 More than 10 % of predictions have an uncertainty of 0.25 or more (possible drift). Open "Uncertainty" and "Model performance" dashboards; compare the current model version; consider re-running the pipeline (`--mode train`) and promoting a new champion.
@@ -47,19 +47,27 @@ More than 10 % of predictions have an uncertainty of 0.25 or more (possible drif
 Analysts are not keeping up: add reviewers, or check whether the model version changed (a new champion with a higher review rate).
 
 ### AuditTrailGap
-Audit events could not be delivered. Check audit-service and its database, then `GET /api/audit/events/verify` (hash chain integrity).
+risk-service could not deliver audit events (`fintech_risk_audit_failed_total`). Check audit-service and its database; the warning logs of risk-service list the missed events (transaction ids) so they can be replayed.
 
 ### NewCriticalVulnerability
 Trivy Operator found a CRITICAL in a running image: `kubectl get vulnerabilityreports -n riskpulse -o wide`. Rebuild with the patched base image / dependency; the delivery pipeline gates (Trivy image) block new releases until it is fixed.
+
+### Security alerts (SIEM / SOAR)
+`AuthFailureSpike` (401), `AccessDeniedSpike` (403), `RateLimitAbuse` (429) come from the gateway request metrics;
+`NewCriticalVulnerability` from Trivy Operator. The SOAR playbook of `alert-sink` writes each firing security alert as a
+`SECURITY_INCIDENT` event in the audit trail: Audit page (admin) or `GET /api/v1/audit/events?eventType=SECURITY_INCIDENT`;
+what the playbook did: `kubectl -n monitoring port-forward svc/alert-sink 9000` then `http://localhost:9000/incidents`.
+Then: identify the source (gateway logs with the correlation id), lower the limits (`RATE_LIMIT_*` in `riskpulse-config`)
+or block the client at the ingress, rotate the credentials of a targeted account, and close the incident in the team channel.
 
 ## Secret and key rotation
 
 | Secret | Procedure |
 | :--- | :--- |
-| JWT signing key | 1) generate a pair (`java scripts/GenKeys.java`); 2) set the **old public key** as `JWT_PREVIOUS_PUBLIC_KEY` and the new pair as `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY`, new `JWT_KEY_ID`; 3) restart auth-service (tokens signed with the old key stay valid through the JWKS); 4) after the access/refresh TTL (15 min / 7 days) remove the previous key |
-| `SERVICE_KEY` | change in the Secret, restart every service and ml-serving together (rolling restart: `kubectl -n riskpulse rollout restart deploy`) |
+| `JWT_SECRET` (HS256) | change it in the Secret, restart gateway, auth, transaction and audit services together; every session must sign in again |
+| `INTERNAL_SERVICE_TOKEN` | change in the Secret (and `soar-audit-token` in `monitoring`), restart every service and ml-serving together (rolling restart: `kubectl -n riskpulse rollout restart deploy`) |
 | Database passwords | `ALTER ROLE <db>_user PASSWORD '...'` in PostgreSQL, update the Secret, restart the owning service |
-| Seed passwords | change the user's password through the API or recreate the account; the seed never overwrites an existing user |
+| Admin / analyst passwords | `PUT /api/v1/auth/me/password` (or an admin disables the account); `ADMIN_BOOTSTRAP_PASSWORD` is only used if the admin does not exist yet |
 | Sealed Secrets | `scripts/seal-secret.ps1 -Output infra/k8s/overlays/prod/sealed-riskpulse-secrets.yaml`, commit, apply (re-seal after recreating the cluster) |
 
 ## Useful checks
