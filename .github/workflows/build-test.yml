@@ -50,8 +50,7 @@ jobs:
           done
       - name: Random secrets for this run (never logged)
         run: |
-          rnd() { openssl rand -base64 48 | tr -d '+/=
-' | cut -c1-"$1"; }
+          rnd() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"; }
           for v in JWT_SECRET:62 INTERNAL_SERVICE_TOKEN:40; do
             s="$(rnd "${v#*:}")"; echo "::add-mask::$s"; echo "${v%%:*}=$s" >> "$GITHUB_ENV"
           done
