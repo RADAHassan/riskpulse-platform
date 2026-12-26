@@ -16,7 +16,9 @@ ARG MODULE_DIR
 ARG PORT=8080
 LABEL org.opencontainers.image.source="https://github.com/RADAHassan/riskpulse-platform" \
       org.opencontainers.image.title="riskpulse-${MODULE_DIR}"
-RUN addgroup -g 10001 -S app && adduser -u 10001 -S -G app -H -s /sbin/nologin app
+# security fixes of Alpine packages published after the base image was built (Trivy image gate)
+RUN apk upgrade --no-cache \
+ && addgroup -g 10001 -S app && adduser -u 10001 -S -G app -H -s /sbin/nologin app
 WORKDIR /app
 # Layers ordered from the least to the most frequently changing -> small, cache-friendly image updates
 COPY --from=extract /extracted/dependencies/ ./

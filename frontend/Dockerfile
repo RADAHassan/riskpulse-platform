@@ -10,6 +10,9 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL VITE_GRAFANA_URL=$VITE_GRAFANA_URL
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+# security fixes of Alpine packages published after the base image was built (Trivy image gate)
+USER 0
+RUN apk upgrade --no-cache
 LABEL org.opencontainers.image.source="https://github.com/RADAHassan/riskpulse-platform" \
       org.opencontainers.image.title="riskpulse-frontend"
 COPY --chown=101:101 frontend/nginx.conf /etc/nginx/conf.d/default.conf
