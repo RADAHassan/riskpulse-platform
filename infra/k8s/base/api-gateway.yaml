@@ -55,7 +55,7 @@ spec:
       containers:
         - name: api-gateway
           image: ghcr.io/radahassan/riskpulse-api-gateway:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8080 }
           env:

@@ -156,7 +156,7 @@ spec:
       containers:
         - name: {n}
           image: {REGISTRY}/riskpulse-{n}:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - {{ name: http, containerPort: {port} }}
           env:
@@ -374,7 +374,7 @@ spec:
       containers:
         - name: postgres
           image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           # up to 7 services x 3..6 replicas x 5 pooled connections (found by the load test: 100 was exhausted)
           args: ["-c", "max_connections=200"]
           ports:
@@ -482,7 +482,7 @@ spec:
       containers:
         - name: mlflow
           image: {REGISTRY}/riskpulse-mlflow:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - {{ name: http, containerPort: 5000 }}
           env:

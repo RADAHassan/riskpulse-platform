@@ -20,3 +20,9 @@ configMapGenerator:
   - { name: dash-uncertainty, files: [uncertainty.json=grafana/dashboards/uncertainty.json] }
   - { name: dash-errors-alerts, files: [errors-alerts.json=grafana/dashboards/errors-alerts.json] }
   - { name: dash-security-posture, files: [security-posture.json=grafana/dashboards/security-posture.json] }
+# Laptop (kind): the alert-sink image is loaded with `kind load` and exists in no registry. The manifest uses
+# imagePullPolicy: Always; only this local kustomization relaxes it.
+patches:
+  - target: { kind: Deployment, name: alert-sink }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent }

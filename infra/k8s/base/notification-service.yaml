@@ -55,7 +55,7 @@ spec:
       containers:
         - name: notification-service
           image: ghcr.io/radahassan/riskpulse-notification-service:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8085 }
           env:

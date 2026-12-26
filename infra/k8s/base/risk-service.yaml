@@ -55,7 +55,7 @@ spec:
       containers:
         - name: risk-service
           image: ghcr.io/radahassan/riskpulse-risk-service:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8084 }
           env:

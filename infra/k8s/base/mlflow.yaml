@@ -40,7 +40,7 @@ spec:
       containers:
         - name: mlflow
           image: ghcr.io/radahassan/riskpulse-mlflow:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 5000 }
           env:

@@ -25,7 +25,7 @@ spec:
       containers:
         - name: alert-sink
           image: ghcr.io/radahassan/riskpulse-alert-sink:dev
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports: [{ name: http, containerPort: 9000 }]
           env:
             - name: AUDIT_URL

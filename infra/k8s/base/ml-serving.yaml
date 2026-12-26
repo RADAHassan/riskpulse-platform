@@ -55,7 +55,7 @@ spec:
       containers:
         - name: ml-serving
           image: ghcr.io/radahassan/riskpulse-ml-serving:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8000 }
           env:
