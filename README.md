@@ -173,4 +173,12 @@ the e2e test); clients register themselves in the UI. Operations: [`docs/runbook
 
 ## Team
 
-Backend · ML · MLOps · Frontend · DevSecOps / infrastructure. Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+| Role | Title | Tasks |
+| :--- | :--- | :---: |
+| Backend | Back-end Engineer — Spring Boot microservices | 1 |
+| Frontend | Front-end Developer — React console | 7 (UI) |
+| Machine learning | Data Scientist — modelling and statistical validation | 2, 3, 4, 7 |
+| MLOps | MLOps Engineer — model lifecycle (MLflow) | 5, 6 |
+| DevSecOps / Platform | **DevSecOps & Cloud-Native Platform Engineer — integration and delivery** (DevSecOps, Platform Engineering / Kubernetes, SRE / observability, SecOps with SIEM / SOAR, integration and release management) | 8, 9, 10, 11 |
+
+Details (French): [`docs/equipe-et-roles.md`](docs/equipe-et-roles.md). Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md).

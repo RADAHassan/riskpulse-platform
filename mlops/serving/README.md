@@ -12,12 +12,19 @@ Serves the fraud model with a calibrated probability, an uncertainty score and a
 
 | Endpoint | Auth | Purpose |
 | :--- | :--- | :--- |
-| `POST /predict`, `POST /predict/batch` | `X-Service-Key` | prediction, probability, uncertainty, decision, model version |
-| `GET /model/info`, `/model/report`, `/model/figures/{name}`, `/projections` | `X-Service-Key` | model metadata and the artifacts shown in the dashboard |
-| `POST /model/reload` | `X-Service-Key` | reload the champion |
+| `POST /predict` | `X-Service-Token` (or `X-Service-Key`) | two formats: the team contract format sent by risk-service (banking fields → `prediction`, `probability`, `uncertainty`, `modelVersion`, `inferenceTimeMs`, `featureSource`) and the ULB format (`amount` + 28 features) |
+| `POST /predict/batch` | same | ULB format, up to 256 rows |
+| `GET /model/info`, `/model/report`, `/model/figures/{name}`, `/projections` | service token (the gateway exposes them read-only to staff under `/api/v1/ml/**`) | model metadata and the artifacts shown in the dashboard |
+| `POST /model/reload` | service token | reload the champion (never routed by the gateway) |
 | `GET /health/live`, `/health/ready`, `/metrics` | none | probes and Prometheus |
 
-Schemas: `docs/contracts/predict-request.schema.json` and `predict-response.schema.json`.
+Schemas: `docs/contracts/endpoints.md` (contract format) and `docs/contracts/predict-*.schema.json` (ULB format).
+
+## Feature bridge
+
+The model scores `Amount + V1..V28` (ULB PCA components). For a platform transaction, `feature_bridge.py` replays the real
+components when the amount matches exactly one held-out ULB row of `demo_transactions.csv` (`featureSource: ulb-replay`)
+and otherwise uses neutral components (`featureSource: neutral`, V1..V28 = 0).
 
 ## Decision rule
 
@@ -43,7 +50,7 @@ $env:SERVICE_KEY = "local-dev-key-change-me-0123456789"
 $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5055"        # optional
 $env:PYTHONPATH = "$PWD;$PWD\..\..\ml"
 ..\..\ml\.venv\Scripts\python -m uvicorn app.main:app --port 8000
-..\..\ml\.venv\Scripts\python -m pytest                    # 25 tests, coverage gate 80 %
+..\..\ml\.venv\Scripts\python -m pytest                    # 33 tests, coverage gate 80 % (93 %)
 ```
 
 ## Container

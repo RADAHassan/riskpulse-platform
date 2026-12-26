@@ -15,5 +15,5 @@ docker build -f mlops/mlflow/Dockerfile -t ghcr.io/radahassan/riskpulse-mlflow:d
 
 Registered model: `riskpulse-fraud` (alias `champion` = the version served by ml-serving, `challenger` = failed a promotion gate).
 
-Status: validated locally on SQLite. The PostgreSQL backend and the allowed-hosts setting in Kubernetes still have to be
-verified in the Compose / kind stacks.
+Status: validated on SQLite (local), on PostgreSQL in Docker Compose and in Kubernetes (StatefulSet, 2 GiB limit): the
+pipeline Job registers `riskpulse-fraud` with alias `champion` and ml-serving loads it from the registry.
