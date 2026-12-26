@@ -23,7 +23,7 @@ jobs:
   maven-dependency-check:
     name: OWASP Dependency-Check (Maven, fails on CVSS >= 7)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # first NVD download takes a while; later runs reuse the cached database
     env:
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
     steps:
@@ -40,8 +40,14 @@ jobs:
       - name: Dependency-Check
         working-directory: backend
         run: |
+          # Dependency-Check 13 needs an NVD API key to download the vulnerability database (free:
+          # https://nvd.nist.gov/developers/request-an-api-key). Without it the gate cannot run: fail loudly.
+          if [ -z "${NVD_API_KEY:-}" ]; then
+            echo "::error::Repository secret NVD_API_KEY is missing: the OWASP Dependency-Check gate cannot download the NVD data."
+            exit 1
+          fi
           ./mvnw -B -ntp org.owasp:dependency-check-maven:13.0.0:aggregate \
-            -DfailBuildOnCVSS=7 -DnvdApiKey="${NVD_API_KEY:-}" -Dformat=ALL -DskipTestScope=true \
+            -DfailBuildOnCVSS=7 -DnvdApiKey="$NVD_API_KEY" -Dformat=ALL -DskipTestScope=true \
             -DsuppressionFile=dependency-check-suppressions.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
