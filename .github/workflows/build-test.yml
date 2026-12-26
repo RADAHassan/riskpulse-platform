@@ -101,7 +101,7 @@ jobs:
       - name: Install (CPU-only wheels)
         run: |
           pip install -r ml/requirements-dev.txt
-          pip install fastapi==0.165.0 uvicorn==0.54.0 pydantic==2.14.4 pydantic-settings==2.16.3 prometheus-client==0.26.0 httpx==0.28.1 mlflow==3.18.0 "sqlalchemy<2.1"
+          pip install fastapi==0.165.0 uvicorn==0.54.0 pydantic==2.14.4 pydantic-settings==2.16.3 prometheus-client==0.26.0 httpx==0.28.1 mlflow==3.19.0 "sqlalchemy<2.1"
       - name: ml-serving tests (coverage gate 80 %)
         working-directory: mlops/serving
         run: python -m pytest
