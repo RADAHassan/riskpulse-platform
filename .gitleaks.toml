@@ -30,6 +30,9 @@ paths = [
 # tokens of throw-away test clients issued by the local kind cluster (random per-cluster secret, 30-minute lifetime,
 # long expired). The files were cleaned in the next commit and run-experiment.ps1 now strips the setup data.
 commits = [
+  "153273e25ae18669920e2e9a67f0bbe67611a217",
+  "6e232768ba9bd9bc96940b549582250c6fe1ac50",
+  # same two commits before the history rewrite of 26/12/2026
   "07534f7cf3ed528f1b72891b071440dcdb408a21",
   "ebab6775ef76e757e38bbabac6ec8e5d74be0e4f",
 ]
