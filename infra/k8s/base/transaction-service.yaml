@@ -38,6 +38,14 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app.kubernetes.io/name: transaction-service }
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -47,7 +55,7 @@ spec:
       containers:
         - name: transaction-service
           image: ghcr.io/radahassan/riskpulse-transaction-service:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8083 }
           env:
@@ -55,20 +63,24 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JAVA_TOOL_OPTIONS } }
             - name: SERVER_PORT
               value: "8083"
-            - name: JWT_ISSUER
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_ISSUER } }
-            - name: JWT_JWKS_URI
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_JWKS_URI } }
             - name: AUDIT_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }
-            - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
-            - name: SPRING_DATASOURCE_URL
+            - name: NOTIFICATION_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
+            - name: DB_URL
               value: jdbc:postgresql://postgres:5432/transaction
-            - name: SPRING_DATASOURCE_USERNAME
+            - name: DB_USER
               value: transaction_user
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+              value: "5"
+            - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_TRANSACTION_PASSWORD } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: JWT_SECRET } }
+            - name: CUSTOMER_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: CUSTOMER_SERVICE_URL } }
             - name: RISK_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: RISK_SERVICE_URL } }
           securityContext:
@@ -146,5 +158,6 @@ metadata:
   namespace: riskpulse
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels: { app.kubernetes.io/name: transaction-service }

@@ -387,8 +387,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (decision) (increase(riskpulse_transactions_total[5m]))",
-          "legendFormat": "{{decision}}",
+          "expr": "sum by (status) (increase(fintech_transactions_created_total[5m]))",
+          "legendFormat": "{{status}}",
           "refId": "A",
           "instant": false
         }
@@ -445,7 +445,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "increase(riskpulse_risk_fallbacks_total[5m])",
+          "expr": "increase(fintech_risk_ml_fallback_total[5m])",
           "legendFormat": "fallbacks",
           "refId": "A",
           "instant": false
@@ -563,7 +563,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (decision) (increase(riskpulse_risk_assessments_total[5m]))",
+          "expr": "sum by (decision) (increase(fintech_risk_decisions_total[5m]))",
           "legendFormat": "{{decision}}",
           "refId": "A",
           "instant": false

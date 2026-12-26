@@ -14,7 +14,7 @@ param(
     [switch]$Falco
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # helm/kubectl write progress to stderr; exit codes are checked explicitly
 $root = Split-Path -Parent $PSScriptRoot
 $sec = Join-Path $root 'infra/k8s/security'
 function Step($t) { Write-Host "==> $t" -ForegroundColor Cyan }
@@ -52,7 +52,7 @@ Invoke-Checked kubectl apply -k $sec
 if (kubectl get crd validatingpolicies.policies.kyverno.io --ignore-not-found 2>$null) {
     Step "Kyverno policies (overlay '$Overlay')"
     Invoke-Checked kubectl apply -k (Join-Path $sec "kyverno/overlays/$Overlay")
-    kubectl get validatingpolicies, imagevalidatingpolicies
+    kubectl get validatingpolicies,imagevalidatingpolicies
 } else {
     Write-Warning 'Kyverno is not installed: re-run with -InstallOperators to apply the admission policies.'
 }

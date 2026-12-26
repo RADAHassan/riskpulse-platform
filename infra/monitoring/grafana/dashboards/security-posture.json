@@ -658,7 +658,7 @@
     {
       "id": 123,
       "type": "timeseries",
-      "title": "Account lockouts & refresh-token reuse (audit failures proxy)",
+      "title": "SIEM: security alerts firing (AuthFailureSpike, AccessDeniedSpike, RateLimitAbuse, NewCriticalVulnerability)",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -676,19 +676,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(http_server_requests_seconds_count{application=\"auth-service\", uri=\"/api/auth/login\", status=\"423\"}[15m]))",
-          "legendFormat": "locked logins",
+          "expr": "sum by (alertname) (ALERTS{alertstate=\"firing\", application=\"security\"})",
+          "legendFormat": "{{alertname}}",
           "refId": "A",
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(http_server_requests_seconds_count{application=\"auth-service\", uri=\"/api/auth/refresh\", status=\"401\"}[15m]))",
-          "legendFormat": "refresh rejected",
-          "refId": "B",
           "instant": false
         }
       ],
@@ -698,7 +688,7 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "showPoints": "never",
             "spanNulls": false,
             "stacking": {
@@ -793,7 +783,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Trivy Operator (continuous image / config / RBAC scans), Kyverno (admission policies, `verifyImages`), gateway and auth-service request metrics. CI gates (CodeQL, Semgrep, Trivy, Gitleaks, ZAP…) report in the GitHub Security tab."
+        "content": "SIEM: Trivy Operator (image / config / RBAC scans), Kyverno (admission), gateway 401/403/429 and the security alert rules. SOAR: every firing security alert is recorded automatically as SECURITY_INCIDENT in the audit trail (alert-sink playbook). CI gates (CodeQL, Semgrep, Trivy, Gitleaks, ZAP…) report in the GitHub Security tab."
       }
     }
   ],

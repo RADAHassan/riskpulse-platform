@@ -27,16 +27,18 @@ public class RiskService {
     private final RiskAssessmentRepository assessments;
     private final HumanReviewRepository reviews;
     private final MlClient mlClient;
+    private final AuditClient audit;
     private final MeterRegistry metrics;
     private final TransactionTemplate tx;
 
     public RiskService(RiskPolicyRepository policies, RiskAssessmentRepository assessments,
-                       HumanReviewRepository reviews, MlClient mlClient,
+                       HumanReviewRepository reviews, MlClient mlClient, AuditClient audit,
                        MeterRegistry metrics, PlatformTransactionManager txManager) {
         this.policies = policies;
         this.assessments = assessments;
         this.reviews = reviews;
         this.mlClient = mlClient;
+        this.audit = audit;
         this.metrics = metrics;
         this.tx = new TransactionTemplate(txManager);
     }
@@ -73,6 +75,10 @@ public class RiskService {
             metrics.counter("fintech.risk.decisions",
                     "decision", assessment.getDecision().name(),
                     "reason", assessment.getReason().name()).increment();
+            // I-06 : chaque décision (modèle ou repli) est tracée avec la version du modèle
+            audit.riskDecision(req.transactionId(), req.userId(), response.decision().name(), response.reason().name(),
+                    response.probability(), response.uncertainty(), response.modelVersion(),
+                    response.assessmentId(), response.reviewId(), correlationId);
             return response;
         } catch (DataIntegrityViolationException e) {
             // Deux appels simultanés pour la même transaction : l'autre a gagné, on relit

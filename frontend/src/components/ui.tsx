@@ -1,22 +1,25 @@
 import type { ReactNode } from 'react'
-import type { Decision, TxStatus } from '../api/types'
+import { ApiError } from '../api/client'
 
-const decisionClass: Record<string, string> = {
-  APPROVE: 'ok',
-  APPROVED: 'ok',
-  HUMAN_REVIEW: 'warn',
-  UNDER_REVIEW: 'warn',
-  PENDING_RISK: 'warn',
-  PENDING: 'muted',
-  DECLINE: 'bad',
-  DECLINED: 'bad',
-  REJECTED: 'bad',
-  OPEN: 'warn',
+const tone: Record<string, string> = {
+  APPROVE: 'ok', APPROVED: 'ok', OPEN: 'ok', ACTIVE: 'ok', DONE: 'ok', SUCCESS: 'ok', LOW_RISK: 'ok',
+  REVIEW: 'warn', UNDER_REVIEW: 'warn', PENDING: 'warn', GRAY_ZONE: 'warn', HIGH_UNCERTAINTY: 'warn',
+  ML_UNAVAILABLE: 'warn', FROZEN: 'warn', SUSPENDED: 'warn',
+  BLOCK: 'bad', BLOCKED: 'bad', FAILED: 'bad', CLOSED: 'bad', FAILURE: 'bad', HIGH_RISK: 'bad',
 }
 
-export function Badge({ value }: { value: Decision | TxStatus | string | null | undefined }) {
+export function Badge({ value }: { value: string | null | undefined }) {
   if (!value) return <span className="badge muted">—</span>
-  return <span className={`badge ${decisionClass[value] ?? 'muted'}`}>{value.replace('_', ' ')}</span>
+  return <span className={`badge ${tone[value] ?? 'muted'}`}>{value.replaceAll('_', ' ')}</span>
+}
+
+/** Human-readable message for a failed call (contract error format: code + message + field details). */
+export function describeError(err: unknown, fallback = 'Request failed'): string {
+  if (err instanceof ApiError) {
+    const fields = err.details.map((d) => `${d.field}: ${d.message}`).join('; ')
+    return [err.code, err.message, fields].filter(Boolean).join(' — ')
+  }
+  return err instanceof Error ? err.message : fallback
 }
 
 export function Card({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {

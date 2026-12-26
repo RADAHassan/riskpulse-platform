@@ -46,11 +46,24 @@ public class JwtService {
         return Jwts.parser()
                 .verifyWith(key)
                 .build()
-                .parseSignedClaims(token)
+                .parseSignedClaims(requireCompactJws(token))
                 .getPayload();
     }
 
     public long getExpirationSeconds() {
         return expirationSeconds;
+    }
+
+    /** CVE-2026-142242 (jjwt, no fix yet): only compact JWS (3 segments, bounded size) ever reach the parser, never a JWE. */
+    static boolean isCompactJws(String token) {
+        if (token == null || token.length() > 4096) return false;
+        int dots = 0;
+        for (int i = 0; i < token.length(); i++) if (token.charAt(i) == '.') dots++;
+        return dots == 2;
+    }
+
+    static String requireCompactJws(String token) {
+        if (!isCompactJws(token)) throw new io.jsonwebtoken.MalformedJwtException("Only compact JWS tokens are accepted");
+        return token;
     }
 }

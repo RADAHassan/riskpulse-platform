@@ -12,10 +12,9 @@ x-hardening: &hardening
 
 x-spring-env: &spring-env
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
-  JWT_ISSUER: riskpulse-auth
-  JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
-  SERVICE_KEY: ${SERVICE_KEY:?SERVICE_KEY is required (run scripts/dev-up.ps1)}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required (run scripts/dev-up.ps1)}
   AUDIT_SERVICE_URL: http://audit-service:8086
+  NOTIFICATION_SERVICE_URL: http://notification-service:8085
 
 x-spring: &spring
   <<: *hardening
@@ -60,9 +59,9 @@ services:
     <<: *hardening
     build: { context: ../.., dockerfile: mlops/mlflow/Dockerfile }
     image: ghcr.io/radahassan/riskpulse-mlflow:${IMAGE_TAG:-dev}
-    mem_limit: 512m
+    mem_limit: 1g
     environment:
-      MLFLOW_BACKEND_STORE_URI: postgresql://mlflow_user:${POSTGRES_MLFLOW_PASSWORD:?}@postgres:5432/mlflow
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://mlflow_user:${POSTGRES_MLFLOW_PASSWORD:?}@postgres:5432/mlflow
       MLFLOW_ALLOWED_HOSTS: "mlflow:5000,localhost:5000,127.0.0.1:5000"
     volumes: [mlartifacts:/mlartifacts]
     depends_on:
@@ -75,7 +74,7 @@ services:
     image: ghcr.io/radahassan/riskpulse-ml-serving:${IMAGE_TAG:-dev}
     mem_limit: 1g
     environment:
-      SERVICE_KEY: ${SERVICE_KEY:?}
+      SERVICE_KEY: ${INTERNAL_SERVICE_TOKEN:?}   # ml-serving accepts it as X-Service-Token (contract 7.3)
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MODEL_URI: models:/riskpulse-fraud@champion
       MLFLOW_HTTP_REQUEST_TIMEOUT: "10"
@@ -96,102 +95,106 @@ services:
     environment:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       SERVING_URL: http://ml-serving:8000
-      SERVICE_KEY: ${SERVICE_KEY:?}
+      SERVICE_KEY: ${INTERNAL_SERVICE_TOKEN:?}
     depends_on:
       mlflow: { condition: service_healthy }
       ml-serving: { condition: service_healthy }
 
-  # ---------------------------------------------------------------- backend
+  # ---------------------------------------------------------------- backend (team API contract, /api/v1/**)
+  # Images: backend/Dockerfile.platform with the jars built by `backend/mvnw -DskipTests package` (dev-up.ps1 does it).
   auth-service:
     <<: *spring
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: auth-service, PORT: "8081" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: Authentification-Service, PORT: "8081" } }
     image: ghcr.io/radahassan/riskpulse-auth-service:${IMAGE_TAG:-dev}
     environment:
       <<: *spring-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth
-      SPRING_DATASOURCE_USERNAME: auth_user
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_AUTH_PASSWORD:?}
-      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?run scripts/dev-up.ps1}
-      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?}
-      JWT_KEY_ID: ${JWT_KEY_ID:-rp-local-1}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?}
-      SEED_ANALYST_PASSWORD: ${SEED_ANALYST_PASSWORD:?}
+      DB_URL: jdbc:postgresql://postgres:5432/auth
+      DB_USER: auth_user
+      DB_PASSWORD: ${POSTGRES_AUTH_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      JWT_EXPIRATION_SECONDS: "1800"
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-admin@riskpulse.local}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:?}
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
 
   customer-service:
     <<: *spring
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: customer-service, PORT: "8082" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: customer-service, PORT: "8082" } }
     image: ghcr.io/radahassan/riskpulse-customer-service:${IMAGE_TAG:-dev}
     environment:
       <<: *spring-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/customer
-      SPRING_DATASOURCE_USERNAME: customer_user
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_CUSTOMER_PASSWORD:?}
+      DB_URL: jdbc:postgresql://postgres:5432/customer
+      DB_USER: customer_user
+      DB_PASSWORD: ${POSTGRES_CUSTOMER_PASSWORD:?}
 
   transaction-service:
     <<: *spring
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: transaction-service, PORT: "8083" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: transaction-service, PORT: "8083" } }
     image: ghcr.io/radahassan/riskpulse-transaction-service:${IMAGE_TAG:-dev}
     environment:
       <<: *spring-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/transaction
-      SPRING_DATASOURCE_USERNAME: transaction_user
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_TRANSACTION_PASSWORD:?}
+      DB_URL: jdbc:postgresql://postgres:5432/transaction
+      DB_USER: transaction_user
+      DB_PASSWORD: ${POSTGRES_TRANSACTION_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      CUSTOMER_SERVICE_URL: http://customer-service:8082
       RISK_SERVICE_URL: http://risk-service:8084
 
   risk-service:
     <<: *spring
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: risk-service, PORT: "8084" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: risk-service, PORT: "8084" } }
     image: ghcr.io/radahassan/riskpulse-risk-service:${IMAGE_TAG:-dev}
     environment:
       <<: *spring-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/risk
-      SPRING_DATASOURCE_USERNAME: risk_user
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_RISK_PASSWORD:?}
-      ML_SERVING_URL: http://ml-serving:8000
-      NOTIFICATION_SERVICE_URL: http://notification-service:8085
+      DB_URL: jdbc:postgresql://postgres:5432/risk
+      DB_USER: risk_user
+      DB_POOL_SIZE: "5"
+      DB_PASSWORD: ${POSTGRES_RISK_PASSWORD:?}
+      ML_SERVICE_URL: http://ml-serving:8000
       TRANSACTION_SERVICE_URL: http://transaction-service:8083
 
   notification-service:
     <<: *spring
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: notification-service, PORT: "8085" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: notification_service, PORT: "8085" } }
     image: ghcr.io/radahassan/riskpulse-notification-service:${IMAGE_TAG:-dev}
     environment:
       <<: *spring-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
-      SPRING_DATASOURCE_USERNAME: notification_user
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_NOTIFICATION_PASSWORD:?}
+      DB_URL: jdbc:postgresql://postgres:5432/notification
+      DB_USER: notification_user
+      DB_PASSWORD: ${POSTGRES_NOTIFICATION_PASSWORD:?}
+      # No SMTP server in the dev stack: e-mails are journaled (status FAILED) unless MAIL_HOST points to a real one.
+      MAIL_HOST: ${MAIL_HOST:-localhost}
+      MAIL_PORT: ${MAIL_PORT:-1025}
 
   audit-service:
     <<: *spring
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: audit-service, PORT: "8086" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: audit-service, PORT: "8086" } }
     image: ghcr.io/radahassan/riskpulse-audit-service:${IMAGE_TAG:-dev}
     environment:
       <<: *spring-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/audit
-      SPRING_DATASOURCE_USERNAME: audit_user
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_AUDIT_PASSWORD:?}
+      DB_URL: jdbc:postgresql://postgres:5432/audit
+      DB_USER: audit_user
+      DB_PASSWORD: ${POSTGRES_AUDIT_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
 
   api-gateway:
     <<: *hardening
     mem_limit: 512m
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { MODULE: api-gateway, PORT: "8080" } }
+    build: { context: ../.., dockerfile: backend/Dockerfile.platform, args: { MODULE_DIR: api-gateway, PORT: "8080" } }
     image: ghcr.io/radahassan/riskpulse-api-gateway:${IMAGE_TAG:-dev}
     environment:
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
-      JWT_ISSUER: riskpulse-auth
-      JWT_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
-      SERVICE_KEY: ${SERVICE_KEY:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
       CORS_ALLOWED_ORIGINS: http://localhost:5173
-      TRUST_FORWARDED_FOR: "true"
-      RATE_LIMIT_IP_PER_MIN: ${RATE_LIMIT_IP_PER_MIN:-300}
-      RATE_LIMIT_USER_PER_MIN: ${RATE_LIMIT_USER_PER_MIN:-600}
+      RATE_LIMIT_LOGIN_PER_MINUTE: ${RATE_LIMIT_LOGIN_PER_MINUTE:-20}
+      RATE_LIMIT_DEFAULT_PER_MINUTE: ${RATE_LIMIT_DEFAULT_PER_MINUTE:-300}
       AUTH_SERVICE_URL: http://auth-service:8081
       CUSTOMER_SERVICE_URL: http://customer-service:8082
       TRANSACTION_SERVICE_URL: http://transaction-service:8083
       RISK_SERVICE_URL: http://risk-service:8084
-      NOTIFICATION_SERVICE_URL: http://notification-service:8085
       AUDIT_SERVICE_URL: http://audit-service:8086
-      ML_SERVING_URL: http://ml-serving:8000
+      ML_SERVICE_URL: http://ml-serving:8000
     depends_on:
       auth-service: { condition: service_started }
     ports: ["127.0.0.1:8080:8080"]
@@ -245,6 +248,9 @@ services:
     build: { context: ./alert-sink }
     image: ghcr.io/radahassan/riskpulse-alert-sink:${IMAGE_TAG:-dev}
     mem_limit: 64m
+    environment:   # SOAR playbook: security alerts -> SECURITY_INCIDENT in the audit trail
+      AUDIT_URL: http://audit-service:8086
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
 
   grafana:
     <<: *hardening

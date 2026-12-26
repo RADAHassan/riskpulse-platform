@@ -5,6 +5,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -17,7 +18,7 @@ import java.time.Duration;
 public class MlConfig {
 
     @Bean
-    RestClient mlRestClient(MlProperties props) {
+    RestClient mlRestClient(MlProperties props, @Value("${security.internal-token}") String serviceToken) {
         HttpClient http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(props.service().connectTimeoutMs()))
                 .build();
@@ -25,6 +26,8 @@ public class MlConfig {
         factory.setReadTimeout(Duration.ofMillis(props.service().timeoutMs()));
         return RestClient.builder()
                 .baseUrl(props.service().url())
+                // le service ML authentifie l'appelant (contrat §7.3)
+                .defaultHeader("X-Service-Token", serviceToken)
                 .requestFactory(factory)
                 .build();
     }

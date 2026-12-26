@@ -1,4 +1,6 @@
-# In-cluster webhook receiver for Alertmanager (demo): logs alerts and exposes them on /alerts.
+# In-cluster webhook receiver for Alertmanager: logs alerts (/alerts) and runs the SOAR playbook
+# "record-security-incident" (security alerts -> SECURITY_INCIDENT in the audit trail, /incidents).
+# The token comes from the secret soar-audit-token, created by scripts/k8s-monitoring.ps1 from riskpulse-secrets.
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: alert-sink, namespace: monitoring }
@@ -23,8 +25,13 @@ spec:
       containers:
         - name: alert-sink
           image: ghcr.io/radahassan/riskpulse-alert-sink:dev
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports: [{ name: http, containerPort: 9000 }]
+          env:
+            - name: AUDIT_URL
+              value: http://audit-service.riskpulse.svc.cluster.local:8086
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: soar-audit-token, key: INTERNAL_SERVICE_TOKEN, optional: true } }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

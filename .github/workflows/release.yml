@@ -1,0 +1,37 @@
+name: Release
+
+# Tag platform-vX.Y.Z on a commit whose images were built, scanned and signed by "Secure delivery":
+# the release is refused when a signature cannot be verified.
+on:
+  push:
+    tags: ["platform-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Verify signatures and publish the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with: { egress-policy: audit }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the cosign signature of every image of this commit
+        run: |
+          tag="${GITHUB_SHA::7}"
+          for s in api-gateway auth-service customer-service transaction-service risk-service notification-service audit-service ml-serving frontend mlflow mlops-pipeline; do
+            cosign verify "ghcr.io/radahassan/riskpulse-${s}:${tag}" \
+              --certificate-identity-regexp '^https://github\.com/RADAHassan/riskpulse-platform/\.github/workflows/delivery\.yml@refs/heads/main$' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            echo "verified ${s}:${tag}"
+          done
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "RiskPulse platform $GITHUB_REF_NAME" --verify-tag

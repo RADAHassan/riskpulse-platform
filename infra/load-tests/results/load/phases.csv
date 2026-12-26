@@ -1,0 +1,6 @@
+phase,duration_s,requests,throughput_rps,p50_ms,p95_ms,p99_ms,error_rate_pct,cpu_avg_m,cpu_max_m,mem_avg_mi,mem_max_mi,max_replicas_api-gateway,max_replicas_audit-service,max_replicas_auth-service,max_replicas_customer-service,max_replicas_frontend,max_replicas_ml-serving,max_replicas_notification-service,max_replicas_risk-service,max_replicas_transaction-service
+normal,92,724,7.87,470.8,1843.9,2441.8,0.0,4556.0,9247.0,5086.0,5802.0,1,1,2,1,1,2,1,1,1
+high,121,1248,10.31,1705.6,5836.3,21022.0,0.0,1831.0,3414.0,1390.0,2337.0,2,1,2,1,1,2,1,1,1
+overload,120,2813,23.44,2655.3,6262.8,8731.7,1.24,2134.0,9227.0,1636.0,6309.0,2,1,2,2,1,2,1,1,1
+recovery,149,2148,14.42,211.5,1130.3,2386.4,0.0,984.0,6234.0,928.0,5880.0,3,2,2,2,2,2,1,1,1
+,13,160,12.31,97.8,189.3,341.3,0.0,730.0,763.0,4628.0,4796.0,1,1,1,1,1,1,1,1,1

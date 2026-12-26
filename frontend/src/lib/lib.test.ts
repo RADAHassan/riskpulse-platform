@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectionPoint } from '../api/types'
-import { money, parseFeatures, pct, shortId } from './format'
+import { money, pct, shortId } from './format'
 import { buildSeries, summarize, uncertaintyOf } from './viz'
 
 const point = (over: Partial<ProjectionPoint>): ProjectionPoint => ({
@@ -14,19 +14,8 @@ describe('format', () => {
     expect(shortId(null)).toBe('—')
     expect(pct(0.1234)).toBe('12.3 %')
     expect(pct(null)).toBe('—')
-    expect(money(12.5)).toContain('12.50')
-  })
-
-  it('parses feature vectors from commas, spaces and JSON arrays', () => {
-    expect(parseFeatures('1, 2.5 -3')).toEqual([1, 2.5, -3])
-    expect(parseFeatures('[0.1,0.2]')).toEqual([0.1, 0.2])
-    expect(parseFeatures('')).toEqual([])
-  })
-
-  it('rejects non numeric and non finite features', () => {
-    expect(() => parseFeatures('1, abc')).toThrow(/not a finite number/)
-    expect(() => parseFeatures('1, Infinity')).toThrow()
-    expect(() => parseFeatures('NaN')).toThrow()
+    expect(money(12.5)).toContain('12,50')
+    expect(money(null)).toBe('—')
   })
 })
 

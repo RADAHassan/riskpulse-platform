@@ -8,8 +8,6 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
     nginx.ingress.kubernetes.io/limit-rps: "200"
-    nginx.ingress.kubernetes.io/server-snippet: |
-      server_tokens off;
 spec:
   ingressClassName: nginx
   rules:

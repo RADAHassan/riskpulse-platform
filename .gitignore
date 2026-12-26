@@ -62,3 +62,5 @@ mlops/pipeline/mlflow-local.db
 mlops/pipeline/mlruns/
 *.db
 .scratch*
+*.tsbuildinfo
+infra/load-tests/results/*/k6.csv

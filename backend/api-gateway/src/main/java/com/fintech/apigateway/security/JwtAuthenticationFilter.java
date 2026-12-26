@@ -22,6 +22,7 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String ERROR_ATTRIBUTE = "auth.error";
+    public static final String CLAIMS_ATTRIBUTE = "auth.claims";
 
     private final SecretKey key;
 
@@ -41,9 +42,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             try {
                 Claims claims = Jwts.parser().verifyWith(key).build()
-                        .parseSignedClaims(header.substring(7)).getPayload();
+                        .parseSignedClaims(requireCompactJws(header.substring(7))).getPayload();
                 String role = claims.get("role", String.class);
                 if (role != null && claims.getSubject() != null) {
+                    request.setAttribute(CLAIMS_ATTRIBUTE, claims);   // relayed as X-User-* by IdentityRelay
                     SecurityContextHolder.getContext().setAuthentication(
                             new UsernamePasswordAuthenticationToken(
                                     claims.getSubject(), null,
@@ -58,5 +60,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+    }
+
+    /** CVE-2026-142242 (jjwt, no fix yet): only compact JWS (3 segments, bounded size) ever reach the parser, never a JWE. */
+    static boolean isCompactJws(String token) {
+        if (token == null || token.length() > 4096) return false;
+        int dots = 0;
+        for (int i = 0; i < token.length(); i++) if (token.charAt(i) == '.') dots++;
+        return dots == 2;
+    }
+
+    static String requireCompactJws(String token) {
+        if (!isCompactJws(token)) throw new io.jsonwebtoken.MalformedJwtException("Only compact JWS tokens are accepted");
+        return token;
     }
 }

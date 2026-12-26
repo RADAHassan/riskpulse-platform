@@ -16,7 +16,7 @@ param(
     [switch]$Recreate
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # native tools write progress to stderr (PowerShell 5.1 would treat it as an error); exit codes are checked explicitly
 $root = Split-Path -Parent $PSScriptRoot
 $k8s = Join-Path $root 'infra/k8s'
 $cluster = 'riskpulse'
@@ -56,7 +56,9 @@ if (-not (kubectl get ns ingress-nginx --ignore-not-found 2>$null)) {
 if (-not (kubectl -n kube-system get deploy metrics-server --ignore-not-found 2>$null)) {
     Step "Installing metrics-server $metricsServerVersion (needed by the HPA)"
     Invoke-Kubectl apply -f "https://github.com/kubernetes-sigs/metrics-server/releases/download/$metricsServerVersion/components.yaml"
-    Invoke-Kubectl -n kube-system patch deployment metrics-server --type=json -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+    $patch = Join-Path $env:TEMP 'ms-patch.json'
+    Set-Content -Path $patch -Value '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]' -Encoding ascii
+    Invoke-Kubectl -n kube-system patch deployment metrics-server --type=json --patch-file $patch
 }
 Invoke-Kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=300s
 
@@ -67,7 +69,7 @@ if ($Overlay -eq 'dev') {
         Push-Location (Join-Path $root 'backend'); try { & ./mvnw -B -ntp -q -DskipTests package; if ($LASTEXITCODE -ne 0) { throw 'maven build failed' } } finally { Pop-Location }
         $envFile = Join-Path $root 'infra/docker/.env'
         $buildEnv = @{ COMPOSE_PARALLEL_LIMIT = '1' }
-        foreach ($k in 'SERVICE_KEY', 'POSTGRES_PASSWORD', 'POSTGRES_AUTH_PASSWORD', 'POSTGRES_CUSTOMER_PASSWORD', 'POSTGRES_TRANSACTION_PASSWORD', 'POSTGRES_RISK_PASSWORD', 'POSTGRES_NOTIFICATION_PASSWORD', 'POSTGRES_AUDIT_PASSWORD', 'POSTGRES_MLFLOW_PASSWORD', 'POSTGRES_EXPORTER_PASSWORD', 'JWT_PRIVATE_KEY', 'JWT_PUBLIC_KEY', 'SEED_ADMIN_PASSWORD', 'SEED_ANALYST_PASSWORD', 'GRAFANA_ADMIN_PASSWORD') { $buildEnv[$k] = 'build-only' }
+        foreach ($k in 'JWT_SECRET', 'INTERNAL_SERVICE_TOKEN', 'ADMIN_BOOTSTRAP_PASSWORD', 'POSTGRES_PASSWORD', 'POSTGRES_AUTH_PASSWORD', 'POSTGRES_CUSTOMER_PASSWORD', 'POSTGRES_TRANSACTION_PASSWORD', 'POSTGRES_RISK_PASSWORD', 'POSTGRES_NOTIFICATION_PASSWORD', 'POSTGRES_AUDIT_PASSWORD', 'POSTGRES_MLFLOW_PASSWORD', 'POSTGRES_EXPORTER_PASSWORD', 'GRAFANA_ADMIN_PASSWORD') { $buildEnv[$k] = 'build-only' }
         foreach ($k in $buildEnv.Keys) { Set-Item -Path "env:$k" -Value $buildEnv[$k] }
         Push-Location (Join-Path $root 'infra/docker')
         try { docker compose build; if ($LASTEXITCODE -ne 0) { throw 'docker compose build failed' } } finally { Pop-Location }
@@ -86,23 +88,18 @@ if ($Overlay -eq 'dev') {
 Invoke-Kubectl apply -f (Join-Path $k8s 'base/namespace.yaml')
 if (-not (kubectl -n $ns get secret riskpulse-secrets --ignore-not-found 2>$null)) {
     Step 'Generating random secrets (first deployment)'
-    $keys = & java (Join-Path $PSScriptRoot 'GenKeys.java')
-    if ($LASTEXITCODE -ne 0) { throw 'a JDK is required once to generate the JWT key pair' }
-    $kv = @{}
-    $keys | ForEach-Object { $a, $b = $_ -split '=', 2; $kv[$a] = $b }
-    $admin = New-Secret 18
+    $admin = (New-Secret 15) + 'a1'
     $mlflowPw = New-Secret
     $args = @('-n', $ns, 'create', 'secret', 'generic', 'riskpulse-secrets',
-        "--from-literal=SERVICE_KEY=$(New-Secret 32)",
-        "--from-literal=JWT_PRIVATE_KEY=$($kv['JWT_PRIVATE_KEY'])", "--from-literal=JWT_PUBLIC_KEY=$($kv['JWT_PUBLIC_KEY'])",
-        "--from-literal=SEED_ADMIN_PASSWORD=$admin", "--from-literal=SEED_ANALYST_PASSWORD=$(New-Secret 18)",
+        "--from-literal=JWT_SECRET=$(New-Secret 48)", "--from-literal=INTERNAL_SERVICE_TOKEN=$(New-Secret 32)",
+        "--from-literal=ADMIN_BOOTSTRAP_PASSWORD=$admin", "--from-literal=ANALYST_PASSWORD=$((New-Secret 15) + 'a1')",
         "--from-literal=POSTGRES_PASSWORD=$(New-Secret)", "--from-literal=POSTGRES_EXPORTER_PASSWORD=$(New-Secret)",
         "--from-literal=POSTGRES_MLFLOW_PASSWORD=$mlflowPw",
-        "--from-literal=MLFLOW_BACKEND_STORE_URI=postgresql://mlflow_user:$mlflowPw@postgres:5432/mlflow")
+        "--from-literal=MLFLOW_BACKEND_STORE_URI=postgresql+psycopg2://mlflow_user:$mlflowPw@postgres:5432/mlflow")
     foreach ($db in 'AUTH', 'CUSTOMER', 'TRANSACTION', 'RISK', 'NOTIFICATION', 'AUDIT') { $args += "--from-literal=POSTGRES_${db}_PASSWORD=$(New-Secret)" }
     & kubectl @args | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'secret creation failed' }
-    Write-Host "  secret riskpulse-secrets created. Admin password: $admin  (also: kubectl -n $ns get secret riskpulse-secrets -o jsonpath='{.data.SEED_ADMIN_PASSWORD}')" -ForegroundColor Green
+    Write-Host "  secret riskpulse-secrets created. Admin admin@riskpulse.local / $admin  (also: kubectl -n $ns get secret riskpulse-secrets -o jsonpath='{.data.ADMIN_BOOTSTRAP_PASSWORD}')" -ForegroundColor Green
 }
 
 # 5. optional layers -----------------------------------------------------------------------------

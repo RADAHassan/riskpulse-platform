@@ -140,3 +140,22 @@ tests:
               summary: "Pod risk-service-abc is failing"
               description: "Pod risk-service-abc is Failed/Unknown or stuck in a waiting error state."
               runbook: "docs/runbook.md#podfailure"
+
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="riskpulse-spring", application="api-gateway", status="401", uri="UNKNOWN"}'
+        values: '0+60x10'
+      - series: 'http_server_requests_seconds_count{job="riskpulse-spring", application="api-gateway", status="403", uri="UNKNOWN"}'
+        values: '0+5x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AuthFailureSpike
+        exp_alerts:
+          - exp_labels: { severity: warning, application: security, category: siem }
+            exp_annotations:
+              summary: "More than 30 rejected logins / tokens per minute at the gateway"
+              description: "Possible brute force or credential stuffing (60 401 per minute)."
+              runbook: "docs/runbook.md#security-alerts-siem--soar"
+      - eval_time: 8m
+        alertname: AccessDeniedSpike
+        exp_alerts: []

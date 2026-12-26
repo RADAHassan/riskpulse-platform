@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, login, logout, session } from './client'
-import type { TokenResponse } from './types'
+import type { LoginResponse, Role } from './types'
 
-const tokens = (access: string, refresh = 'r1'): TokenResponse => ({
-  accessToken: access, refreshToken: refresh, tokenType: 'Bearer', expiresIn: 900, username: 'admin', role: 'ADMIN', customerId: null,
+const loginBody = (token: string, role: Role = 'ANALYST', expiresIn = 1800): LoginResponse => ({
+  accessToken: token, tokenType: 'Bearer', expiresIn,
+  user: { id: 'u-1', email: 'alice@fintech.local', role, enabled: true, createdAt: '2026-12-01T10:00:00Z' },
 })
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -18,68 +19,55 @@ describe('api client', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('logs in, keeps the access token in memory and the refresh token in sessionStorage', async () => {
-    fetchMock.mockResolvedValueOnce(json(200, tokens('a1', 'r1')))
-    await login('admin', 'pw')
+  it('logs in with email and password (contract A-02) and keeps the session in sessionStorage only', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, loginBody('a1')))
+    const user = await login('alice@fintech.local', 'pw')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/auth/login')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ email: 'alice@fintech.local', password: 'pw' })
+    expect(user.role).toBe('ANALYST')
     expect(session.accessToken).toBe('a1')
-    expect(sessionStorage.getItem('rp.refresh')).toBe('r1')
+    expect(sessionStorage.getItem('rp.session')).toContain('a1')
     expect(localStorage.length).toBe(0)
   })
 
-  it('sends the bearer token', async () => {
-    session.set(tokens('a1'))
-    fetchMock.mockResolvedValueOnce(json(200, { ok: true }))
-    await api('/api/customers')
+  it('sends the bearer token and the idempotency key', async () => {
+    session.set(loginBody('a1', 'CLIENT'))
+    fetchMock.mockResolvedValueOnce(json(201, { id: 't1' }))
+    await api('/api/v1/transactions/deposits', { method: 'POST', json: { amount: 1 }, idempotencyKey: 'k-1' })
     const headers = fetchMock.mock.calls[0][1].headers as Headers
     expect(headers.get('Authorization')).toBe('Bearer a1')
+    expect(headers.get('Idempotency-Key')).toBe('k-1')
+    expect(headers.get('Content-Type')).toBe('application/json')
   })
 
-  it('refreshes once on 401 and replays the request with the new token', async () => {
-    session.set(tokens('old', 'r-old'))
-    fetchMock
-      .mockResolvedValueOnce(json(401, { detail: 'expired' }))
-      .mockResolvedValueOnce(json(200, tokens('new', 'r-new')))
-      .mockResolvedValueOnce(json(200, { value: 42 }))
-    const result = await api<{ value: number }>('/api/transactions')
-    expect(result.value).toBe(42)
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh')
-    expect((fetchMock.mock.calls[2][1].headers as Headers).get('Authorization')).toBe('Bearer new')
-    expect(sessionStorage.getItem('rp.refresh')).toBe('r-new') // rotated
-  })
-
-  it('shares one refresh between concurrent 401s', async () => {
-    session.set(tokens('old', 'r-old'))
-    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
-      if (url === '/api/auth/refresh') return json(200, tokens('new', 'r-new'))
-      return (init.headers as Headers).get('Authorization') === 'Bearer new' ? json(200, {}) : json(401, {})
-    })
-    await Promise.all([api('/api/a'), api('/api/b'), api('/api/c')])
-    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/auth/refresh')).toHaveLength(1)
-  })
-
-  it('clears the session when the refresh token is rejected', async () => {
-    session.set(tokens('old', 'r-old'))
-    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(401, {}))
-    await expect(api('/api/transactions')).rejects.toMatchObject({ status: 401 })
+  it('treats an expired token as signed out', () => {
+    session.set(loginBody('a1', 'ADMIN', -1))
     expect(session.accessToken).toBeNull()
-    expect(sessionStorage.getItem('rp.refresh')).toBeNull()
+    expect(session.user).toBeNull()
   })
 
-  it('maps RFC 7807 problems to ApiError', async () => {
-    session.set(tokens('a'))
-    fetchMock.mockResolvedValueOnce(json(400, { title: 'Bad Request', detail: 'Validation failed', errors: ['amount: must be >= 0'] }))
-    const error = (await api('/api/transactions', { method: 'POST', json: {} }).catch((e) => e)) as ApiError
-    expect(error).toBeInstanceOf(ApiError)
-    expect(error.status).toBe(400)
-    expect(error.errors).toEqual(['amount: must be >= 0'])
+  it('clears the session on 401', async () => {
+    session.set(loginBody('a1'))
+    fetchMock.mockResolvedValueOnce(json(401, { status: 401, code: 'TOKEN_EXPIRED', message: 'Jeton expiré' }))
+    await expect(api('/api/v1/transactions')).rejects.toMatchObject({ status: 401, code: 'TOKEN_EXPIRED' })
+    expect(session.user).toBeNull()
   })
 
-  it('revokes the refresh token on logout', async () => {
-    session.set(tokens('a', 'r9'))
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    await logout()
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ refreshToken: 'r9' })
+  it('maps the contract error format (code, message, details)', async () => {
+    session.set(loginBody('a1'))
+    fetchMock.mockResolvedValueOnce(json(400, {
+      status: 400, code: 'VALIDATION_ERROR', message: 'Requête invalide', details: [{ field: 'amount', message: 'must be positive' }],
+    }))
+    const err = (await api('/api/v1/x').catch((e: unknown) => e)) as ApiError
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.code).toBe('VALIDATION_ERROR')
+    expect(err.details[0].field).toBe('amount')
+  })
+
+  it('logout forgets the session', () => {
+    session.set(loginBody('a1'))
+    logout()
     expect(session.accessToken).toBeNull()
+    expect(sessionStorage.getItem('rp.session')).toBeNull()
   })
 })

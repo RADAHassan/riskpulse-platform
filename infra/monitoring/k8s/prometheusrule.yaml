@@ -138,7 +138,7 @@ spec:
             runbook: "docs/runbook.md#highmluncertainty"
 
         - alert: ReviewQueueGrowing
-          expr: riskpulse_review_queue_size > 25 and deriv(riskpulse_review_queue_size[15m]) > 0
+          expr: fintech_risk_reviews_pending > 25 and deriv(fintech_risk_reviews_pending[15m]) > 0
           for: 10m
           labels: { severity: warning, application: risk-service }
           annotations:
@@ -147,11 +147,11 @@ spec:
             runbook: "docs/runbook.md#reviewqueuegrowing"
 
         - alert: MlServingFallbackActive
-          expr: increase(riskpulse_risk_fallbacks_total[5m]) > 0
+          expr: increase(fintech_risk_ml_fallback_total[5m]) > 0
           for: 1m
           labels: { severity: warning, application: risk-service }
           annotations:
-            summary: "Decisions are taken by the HUMAN_REVIEW fallback (ml-serving unavailable)"
+            summary: "Decisions are taken by the REVIEW fallback (ml-serving unavailable)"
             description: "risk-service could not reach ml-serving: transactions are sent to human review instead of being scored."
             runbook: "docs/runbook.md#mlservingfallbackactive"
 
@@ -165,7 +165,7 @@ spec:
             runbook: "docs/runbook.md#circuitbreakeropen"
 
         - alert: AuditTrailGap
-          expr: increase(riskpulse_audit_failures_total[10m]) > 0
+          expr: increase(fintech_risk_audit_failed_total[10m]) > 0
           for: 1m
           labels: { severity: warning }
           annotations:
@@ -183,3 +183,29 @@ spec:
             summary: "CRITICAL vulnerability found in {{ $labels.image_repository }}:{{ $labels.image_tag }}"
             description: "Trivy Operator reports {{ $value }} CRITICAL finding(s) in a running image."
             runbook: "docs/runbook.md#newcriticalvulnerability"
+
+        # ---- SIEM: security events of the gateway (who knocks on the door) -> Alertmanager -> SOAR playbook
+        - alert: AuthFailureSpike
+          expr: sum(rate(http_server_requests_seconds_count{application="api-gateway", status="401"}[5m])) * 60 > 30
+          for: 2m
+          labels: { severity: warning, application: security, category: siem }
+          annotations:
+            summary: "More than 30 rejected logins / tokens per minute at the gateway"
+            description: "Possible brute force or credential stuffing ({{ $value | humanize }} 401 per minute)."
+            runbook: "docs/runbook.md#security-alerts-siem--soar"
+        - alert: AccessDeniedSpike
+          expr: sum(rate(http_server_requests_seconds_count{application="api-gateway", status="403"}[5m])) * 60 > 30
+          for: 2m
+          labels: { severity: warning, application: security, category: siem }
+          annotations:
+            summary: "More than 30 forbidden requests per minute at the gateway"
+            description: "Possible privilege probing or access to other customers' data ({{ $value | humanize }} 403 per minute)."
+            runbook: "docs/runbook.md#security-alerts-siem--soar"
+        - alert: RateLimitAbuse
+          expr: sum(rate(http_server_requests_seconds_count{application="api-gateway", status="429"}[5m])) * 60 > 20
+          for: 2m
+          labels: { severity: warning, application: security, category: siem }
+          annotations:
+            summary: "The gateway rate limit rejects more than 20 requests per minute"
+            description: "A client exceeds its quota: abuse or scraping ({{ $value | humanize }} 429 per minute)."
+            runbook: "docs/runbook.md#security-alerts-siem--soar"

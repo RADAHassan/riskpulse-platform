@@ -1,37 +1,42 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ApiError } from '../api/client'
+import { Navigate, useLocation } from 'react-router-dom'
+import { ApiError, register } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { ErrorNote } from '../components/ui'
+import { describeError, ErrorNote } from '../components/ui'
+
+const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/
 
 export function Login() {
   const { user, login } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
-  const [username, setUsername] = useState('')
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const from = (location.state as { from?: string } | null)?.from ?? '/'
+  const [dest, setDest] = useState(from)
 
-  if (user) return <Navigate to="/" replace />
+  // a new client goes straight to the profile / account page
+  if (user) return <Navigate to={dest} replace />
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setError(undefined)
+    if (mode === 'register' && !PASSWORD_RULE.test(password)) {
+      setError('Password: 8 to 72 characters, at least one letter and one digit.')
+      return
+    }
+    setBusy(true)
+    setDest(mode === 'register' ? '/me' : from)
     try {
-      await login(username, password)
-      navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true })
+      if (mode === 'register') await register(email, password)
+      await login(email, password)
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 423
-          ? 'Account temporarily locked after repeated failures. Try again later.'
-          : err instanceof ApiError && err.status === 429
-            ? 'Too many attempts. Please wait a moment.'
-            : err instanceof ApiError && err.status === 401
-              ? 'Invalid username or password.'
-              : 'Sign-in failed. Please try again.',
-      )
+      if (err instanceof ApiError && err.status === 429) setError('Too many attempts. Please wait a minute.')
+      else if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') setError('Invalid email or password.')
+      else if (err instanceof ApiError && err.code === 'EMAIL_ALREADY_USED') setError('This email is already registered.')
+      else setError(describeError(err, 'Sign-in failed. Please try again.'))
     } finally {
       setBusy(false)
     }
@@ -39,19 +44,31 @@ export function Login() {
 
   return (
     <div className="login">
-      <form onSubmit={submit} className="card" aria-label="Sign in">
+      <form onSubmit={submit} className="card" aria-label={mode === 'login' ? 'Sign in' : 'Create an account'}>
         <h1>RiskPulse</h1>
-        <p className="muted">Fraud risk &amp; human-review console</p>
+        <p className="muted">Fraud risk &amp; human-review platform</p>
         <label>
-          Username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required maxLength={100} />
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required maxLength={255} />
         </label>
         <label>
           Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required maxLength={128} />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            required
+            maxLength={72}
+          />
         </label>
         <ErrorNote error={error} />
-        <button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button type="submit" disabled={busy}>
+          {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create my client account'}
+        </button>
+        <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(undefined) }}>
+          {mode === 'login' ? 'New client? Create an account' : 'Already registered? Sign in'}
+        </button>
       </form>
     </div>
   )

@@ -34,6 +34,7 @@ class ReviewServiceTest {
 
     @Mock HumanReviewRepository reviews;
     @Mock TransactionDecisionClient transactionClient;
+    @Mock AuditClient audit;
     @Mock PlatformTransactionManager txManager;
 
     private SimpleMeterRegistry metrics;
@@ -55,7 +56,7 @@ class ReviewServiceTest {
         review = HumanReview.open(assessment);
         ReflectionTestUtils.setField(review, "id", reviewId);
 
-        service = new ReviewService(reviews, transactionClient, metrics, txManager);
+        service = new ReviewService(reviews, transactionClient, audit, metrics, txManager);
     }
 
     private VerdictRequest verdict(RiskDecision d, String comment) {
@@ -85,6 +86,9 @@ class ReviewServiceTest {
         assertThat(review.isCompleted()).isTrue();
         verify(transactionClient).applyDecision(transactionId, RiskDecision.BLOCK,
                 reviewId, analystId, "corr-1");
+        verify(audit).reviewVerdict(org.mockito.ArgumentMatchers.eq(transactionId),
+                org.mockito.ArgumentMatchers.eq(reviewId), org.mockito.ArgumentMatchers.eq(analystId),
+                org.mockito.ArgumentMatchers.eq("BLOCK"), any(), org.mockito.ArgumentMatchers.eq("corr-1"));
     }
 
     @Test
