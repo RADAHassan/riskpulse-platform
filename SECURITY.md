@@ -37,6 +37,9 @@ blocked change and what was observed. Admission refusals captured on a real clus
 
 ## Known limits
 
+- Accepted risk: `jjwt 0.12.6` (CVE-2026-142242, JWE decompression, no fixed version yet) is not reachable: only signed compact tokens (3 segments, ≤ 4 KiB) are passed to the parser. Suppressed in `backend/dependency-check-suppressions.xml` until 31/03/2027.
+- Fixed on 26/12/2026: Spring Boot 4.1.2 → 4.1.4 (CVE-2026-59414 authorization bypass, Tomcat CVE-2026-118028, Spring Security CVE-2026-59273), found by the OWASP Dependency-Check gate.
+
 - Accepted risk: `lightgbm 4.7.0` (CVE-2026-92786, no fixed version yet) is used only by the offline research scripts (`ml/src/ml`) and is installed in no container image; pip-audit ignores this single CVE for `ml/requirements.txt` only. Review again when a fix is published.
 
 - Signature verification of images is `Enforce` in the prod and CI overlays and `Audit` in dev (local images are not signed).
