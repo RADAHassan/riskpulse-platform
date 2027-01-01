@@ -107,7 +107,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "riskpulse_review_queue_size",
+          "expr": "fintech_risk_reviews_pending",
           "legendFormat": "",
           "refId": "A",
           "instant": true
@@ -453,7 +453,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "riskpulse_review_queue_size",
+          "expr": "fintech_risk_reviews_pending",
           "legendFormat": "open cases",
           "refId": "A",
           "instant": false
@@ -463,7 +463,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "deriv(riskpulse_review_queue_size[15m]) * 60",
+          "expr": "deriv(fintech_risk_reviews_pending[15m]) * 60",
           "legendFormat": "growth / min",
           "refId": "B",
           "instant": false

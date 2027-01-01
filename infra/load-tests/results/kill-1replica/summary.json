@@ -1,0 +1,50 @@
+{
+  "phases": [
+    {
+      "phase": "steady",
+      "duration_s": 144,
+      "requests": 11841,
+      "throughput_rps": 82.23,
+      "p50_ms": 31.7,
+      "p95_ms": 579.1,
+      "p99_ms": 1100.7,
+      "error_rate_pct": 80.47,
+      "cpu_avg_m": 4917.0,
+      "cpu_max_m": 11293.0,
+      "mem_avg_mi": 3932.0,
+      "mem_max_mi": 6342.0,
+      "max_replicas_api-gateway": 3,
+      "max_replicas_audit-service": 2,
+      "max_replicas_auth-service": 1,
+      "max_replicas_customer-service": 2,
+      "max_replicas_frontend": 1,
+      "max_replicas_ml-serving": 3,
+      "max_replicas_notification-service": 1,
+      "max_replicas_risk-service": 3,
+      "max_replicas_transaction-service": 3
+    },
+    {
+      "phase": "",
+      "duration_s": 4,
+      "requests": 48,
+      "throughput_rps": 12.0,
+      "p50_ms": 95.5,
+      "p95_ms": 277.1,
+      "p99_ms": 911.1,
+      "error_rate_pct": 0.0,
+      "cpu_avg_m": 1160.0,
+      "cpu_max_m": 1163.0,
+      "mem_avg_mi": 4795.0,
+      "mem_max_mi": 4894.0,
+      "max_replicas_api-gateway": 1,
+      "max_replicas_audit-service": 1,
+      "max_replicas_auth-service": 1,
+      "max_replicas_customer-service": 1,
+      "max_replicas_frontend": 1,
+      "max_replicas_ml-serving": 3,
+      "max_replicas_notification-service": 1,
+      "max_replicas_risk-service": 1,
+      "max_replicas_transaction-service": 1
+    }
+  ]
+}

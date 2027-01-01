@@ -749,7 +749,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "increase(riskpulse_risk_fallbacks_total[1m])",
+          "expr": "increase(fintech_risk_ml_fallback_total[1m])",
           "legendFormat": "fallbacks / min",
           "refId": "A",
           "instant": false

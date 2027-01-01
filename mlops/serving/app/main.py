@@ -7,17 +7,27 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import ValidationError
 
 from . import metrics, reports
 from .config import Settings, get_settings
 from .decision import to_platform_decision
+from .feature_bridge import FeatureBridge
 from .model_store import LoadedModel, load_model
-from .schemas import BatchRequest, BatchResponse, ModelInfo, PredictRequest, PredictResponse
+from .schemas import (
+    BatchRequest,
+    BatchResponse,
+    ModelInfo,
+    PlatformPredictRequest,
+    PlatformPredictResponse,
+    PredictRequest,
+    PredictResponse,
+)
 
 logger = logging.getLogger("riskpulse.serving")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -34,6 +44,7 @@ async def lifespan(app: FastAPI):
     if not settings.service_key and not settings.allow_insecure_dev:
         raise RuntimeError("SERVICE_KEY is required (set ALLOW_INSECURE_DEV=true only for local tests)")
     app.state.model = None
+    app.state.bridge = FeatureBridge.from_csv(settings.artifacts_dir / "demo_transactions.csv")
     _activate(app, load_model(settings))
     yield
 
@@ -58,11 +69,14 @@ async def validation_error(_request: Request, exc: RequestValidationError) -> JS
 
 def require_key(
     x_service_key: str | None = Header(default=None),
+    x_service_token: str | None = Header(default=None),
     settings: Settings = Depends(get_settings),
 ) -> None:
+    """Service-to-service authentication: `X-Service-Token` (team contract, section 7.3) or `X-Service-Key`."""
     if not settings.service_key:  # only reachable with ALLOW_INSECURE_DEV
         return
-    if x_service_key is None or not hmac.compare_digest(x_service_key.encode(), settings.service_key.encode()):
+    presented = x_service_token or x_service_key
+    if presented is None or not hmac.compare_digest(presented.encode(), settings.service_key.encode()):
         raise HTTPException(status_code=401, detail="invalid or missing service key")
 
 
@@ -125,9 +139,51 @@ def _score(model: LoadedModel, req: PredictRequest) -> PredictResponse:
     )
 
 
-@app.post("/predict", response_model=PredictResponse, dependencies=[Depends(require_key)])
-def predict(req: PredictRequest, model: LoadedModel = Depends(get_model)) -> PredictResponse:
-    return _score(model, req)
+def _score_platform(model: LoadedModel, bridge: FeatureBridge, req: PlatformPredictRequest) -> PlatformPredictResponse:
+    components, source = bridge.components(req.amount)
+    metrics.FEATURE_SOURCE.labels(source=source).inc()
+    res = _score(model, PredictRequest(transaction_id=req.transactionId, amount=req.amount, features=components))
+    return PlatformPredictResponse(
+        transactionId=req.transactionId,
+        prediction="FRAUD" if res.prediction == 1 else "LEGIT",
+        probability=res.probability,
+        uncertainty=res.uncertainty,
+        modelVersion=res.model_version,
+        inferenceTimeMs=max(1, round(res.inference_ms)),
+        decision=res.decision,
+        reviewReason=res.review_reason,
+        featureSource=source,
+        modelSource=res.model_source,
+    )
+
+
+def _validation_error(exc: ValidationError) -> JSONResponse:
+    detail = [{"loc": ["body", *e["loc"]], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+@app.post(
+    "/predict",
+    response_model=PredictResponse | PlatformPredictResponse,
+    dependencies=[Depends(require_key)],
+    openapi_extra={"requestBody": {"content": {"application/json": {"schema": {"oneOf": [
+        {"$ref": "#/components/schemas/PredictRequest"},
+        {"$ref": "#/components/schemas/PlatformPredictRequest"},
+    ]}}}}},
+)
+def predict(request: Request, body: dict = Body(...), model: LoadedModel = Depends(get_model)):
+    """Two request formats.
+
+    * ULB format ``{amount, features[28]}`` -> full research response (snake_case).
+    * Platform format (team contract, risk-service) ``{transactionId, type, method, amount, ...}`` -> camelCase
+      ``{prediction, probability, uncertainty, modelVersion, inferenceTimeMs, featureSource, ...}``.
+    """
+    try:
+        if "features" in body:
+            return _score(model, PredictRequest.model_validate(body))
+        return _score_platform(model, request.app.state.bridge, PlatformPredictRequest.model_validate(body))
+    except ValidationError as exc:
+        return _validation_error(exc)
 
 
 @app.post("/predict/batch", response_model=BatchResponse, dependencies=[Depends(require_key)])

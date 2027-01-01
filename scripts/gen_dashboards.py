@@ -113,8 +113,8 @@ APPS = 'application=~"$application"'
 # --------------------------------------------------------------------------------------------------
 def system_health() -> dict:
     return dashboard("rp-system-health", "RiskPulse — System health", ["overview"], [
-        stat("Components up", f'sum(up{{job=~"riskpulse-.*"}})', 0, 0, 4, 4, steps=[("red", None), ("green", 9)]),
-        stat("Components down", f'count(up{{job=~"riskpulse-.*"}} == 0) or vector(0)', 4, 0, 4, 4, steps=[("green", None), ("red", 1)]),
+        stat("Components up", 'sum(up{job=~"riskpulse-.*"})', 0, 0, 4, 4, steps=[("red", None), ("green", 9)]),
+        stat("Components down", 'count(up{job=~"riskpulse-.*"} == 0) or vector(0)', 4, 0, 4, 4, steps=[("green", None), ("red", 1)]),
         stat("Firing alerts", 'count(ALERTS{alertstate="firing", alertname!="Watchdog"}) or vector(0)', 8, 0, 4, 4, steps=[("green", None), ("orange", 1), ("red", 3)]),
         stat("Requests / s", f'sum(rate(http_server_requests_seconds_count{{{SPRING}, uri!~"/actuator.*"}}[2m]))', 12, 0, 4, 4, unit="reqps"),
         stat("p95 latency", f'histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{{{SPRING}, uri!~"/actuator.*"}}[5m])))', 16, 0, 4, 4, unit="s", steps=[("green", None), ("orange", 1), ("red", 2)]),
@@ -123,9 +123,9 @@ def system_health() -> dict:
         table("Firing alerts", 'ALERTS{alertstate="firing"}', 12, 4, 12, 9),
         ts("Availability per component", [('up{job=~"riskpulse-.*"}', "{{application}}")], 0, 13, 12, 7, minv=0, maxv=1, fill=0),
         ts("Request rate per service", [(f'sum by (application) (rate(http_server_requests_seconds_count{{{SPRING}, uri!~"/actuator.*"}}[2m]))', "{{application}}")], 12, 13, 12, 7, unit="reqps", stack=True),
-        stat("Review queue", "riskpulse_review_queue_size", 0, 20, 4, 4, steps=[("green", None), ("orange", 10), ("red", 25)]),
+        stat("Review queue", "fintech_risk_reviews_pending", 0, 20, 4, 4, steps=[("green", None), ("orange", 10), ("red", 25)]),
         stat("ML model", "riskpulse_ml_model_info", 4, 20, 8, 4, text_mode="name", color_mode="none"),
-        stat("Transactions / min", "sum(rate(riskpulse_transactions_total[5m])) * 60", 12, 20, 4, 4),
+        stat("Transactions / min", "sum(rate(fintech_transactions_created_total[5m])) * 60", 12, 20, 4, 4),
         stat("DB connections", "sum(pg_stat_activity_count)", 16, 20, 4, 4),
     ], desc="Is everything up? Errors, latency and alerts at a glance.")
 
@@ -177,7 +177,7 @@ def cluster() -> dict:
 def load_scalability() -> dict:
     ns = 'namespace="riskpulse"'
     return dashboard("rp-load-scalability", "RiskPulse — Load & scalability", ["load", "hpa"], [
-        stat("Gateway req/s", f'sum(rate(http_server_requests_seconds_count{{application="api-gateway", uri!~"/actuator.*"}}[1m]))', 0, 0, 4, 4, unit="reqps"),
+        stat("Gateway req/s", 'sum(rate(http_server_requests_seconds_count{application="api-gateway", uri!~"/actuator.*"}[1m]))', 0, 0, 4, 4, unit="reqps"),
         stat("Gateway p95", 'histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application="api-gateway", uri!~"/actuator.*"}[1m])))', 4, 0, 4, 4, unit="s", steps=[("green", None), ("orange", 1), ("red", 2)]),
         stat("Gateway 5xx ratio", 'sum(rate(http_server_requests_seconds_count{application="api-gateway", status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count{application="api-gateway"}[1m]))', 8, 0, 4, 4, unit="percentunit", steps=[("green", None), ("orange", 0.01), ("red", 0.05)]),
         stat("Current replicas (all HPAs)", f'sum(kube_horizontalpodautoscaler_status_current_replicas{{{ns}}})', 12, 0, 4, 4),
@@ -212,7 +212,7 @@ def high_availability() -> dict:
         ts("PodDisruptionBudget: disruptions allowed", [(f'kube_poddisruptionbudget_status_pod_disruptions_allowed{{{ns}}}', "{{poddisruptionbudget}}")], 0, 20, 12, 8, fill=0),
         ts("Pods spread over nodes", [(f'count by (node) (kube_pod_info{{{ns}}})', "{{node}}")], 12, 20, 12, 8, stack=True),
         ts("Gateway success ratio (continuity during chaos)", ['1 - (sum(rate(http_server_requests_seconds_count{application="api-gateway", status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count{application="api-gateway"}[1m])))'], 0, 28, 12, 8, unit="percentunit", minv=0, maxv=1, fill=0),
-        ts("ML fallback decisions (ml-serving down → human review)", [("increase(riskpulse_risk_fallbacks_total[1m])", "fallbacks / min")], 12, 28, 12, 8),
+        ts("ML fallback decisions (ml-serving down → human review)", [("increase(fintech_risk_ml_fallback_total[1m])", "fallbacks / min")], 12, 28, 12, 8),
     ], desc="Replicas, restarts, disruption budgets and service continuity while pods or nodes are killed.")
 
 
@@ -252,10 +252,10 @@ def model_performance() -> dict:
         ts("Review / decline ratio (drift proxy)", [
             ('sum(rate(riskpulse_ml_predictions_total{decision="HUMAN_REVIEW"}[10m])) / sum(rate(riskpulse_ml_predictions_total[10m]))', "human review"),
             ('sum(rate(riskpulse_ml_predictions_total{decision="DECLINE"}[10m])) / sum(rate(riskpulse_ml_predictions_total[10m]))', "decline")], 12, 4, 12, 8, unit="percentunit", fill=0),
-        ts("Business decisions (transaction-service)", [("sum by (decision) (increase(riskpulse_transactions_total[5m]))", "{{decision}}")], 0, 12, 12, 8, stack=True),
-        ts("Fallback decisions (ML unavailable)", [("increase(riskpulse_risk_fallbacks_total[5m])", "fallbacks")], 12, 12, 12, 8),
+        ts("Business decisions (transaction-service)", [("sum by (status) (increase(fintech_transactions_created_total[5m]))", "{{status}}")], 0, 12, 12, 8, stack=True),
+        ts("Fallback decisions (ML unavailable)", [("increase(fintech_risk_ml_fallback_total[5m])", "fallbacks")], 12, 12, 12, 8),
         ts("Model versions in service", [("riskpulse_ml_model_info", "{{version}} ({{source}})")], 0, 20, 12, 6, minv=0, maxv=1, fill=0),
-        ts("Risk assessments by decision (risk-service)", [("sum by (decision) (increase(riskpulse_risk_assessments_total[5m]))", "{{decision}}")], 12, 20, 12, 6, stack=True),
+        ts("Risk assessments by decision (risk-service)", [("sum by (decision) (increase(fintech_risk_decisions_total[5m]))", "{{decision}}")], 12, 20, 12, 6, stack=True),
         text("Reference numbers", notes, 0, 26, 24, 6),
     ], desc="Live decision behaviour of the served model against its validated offline performance.")
 
@@ -263,7 +263,7 @@ def model_performance() -> dict:
 def uncertainty() -> dict:
     return dashboard("rp-uncertainty", "RiskPulse — Uncertainty & human review", ["ml", "uncertainty"], [
         stat("Uncertain predictions (≥ 0.25)", '1 - sum(rate(riskpulse_ml_prediction_uncertainty_bucket{le="0.25"}[10m])) / sum(rate(riskpulse_ml_prediction_uncertainty_count[10m]))', 0, 0, 6, 4, unit="percentunit", steps=[("green", None), ("orange", 0.05), ("red", 0.10)], desc="Alert HighMlUncertainty fires above 10 %"),
-        stat("Open review cases", "riskpulse_review_queue_size", 6, 0, 6, 4, steps=[("green", None), ("orange", 10), ("red", 25)]),
+        stat("Open review cases", "fintech_risk_reviews_pending", 6, 0, 6, 4, steps=[("green", None), ("orange", 10), ("red", 25)]),
         stat("Median uncertainty", "histogram_quantile(0.5, sum by (le) (rate(riskpulse_ml_prediction_uncertainty_bucket[10m])))", 12, 0, 6, 4, unit="none"),
         stat("p99 uncertainty", "histogram_quantile(0.99, sum by (le) (rate(riskpulse_ml_prediction_uncertainty_bucket[10m])))", 18, 0, 6, 4, unit="none"),
         heatmap("Uncertainty distribution over time", "sum by (le) (increase(riskpulse_ml_prediction_uncertainty_bucket[2m]))", 0, 4, 12, 9, desc="2*min(p, 1-p): 0 = certain, 1 = coin flip"),
@@ -272,7 +272,7 @@ def uncertainty() -> dict:
             ("histogram_quantile(0.9, sum by (le) (rate(riskpulse_ml_prediction_uncertainty_bucket[5m])))", "p90"),
             ("histogram_quantile(0.99, sum by (le) (rate(riskpulse_ml_prediction_uncertainty_bucket[5m])))", "p99")], 12, 4, 12, 9, fill=0),
         ts("Human-review decisions / min", [("sum(increase(riskpulse_ml_human_review_total[1m]))", "routed to human review")], 0, 13, 12, 8),
-        ts("Review queue size and growth", [("riskpulse_review_queue_size", "open cases"), ("deriv(riskpulse_review_queue_size[15m]) * 60", "growth / min")], 12, 13, 12, 8, fill=0),
+        ts("Review queue size and growth", [("fintech_risk_reviews_pending", "open cases"), ("deriv(fintech_risk_reviews_pending[15m]) * 60", "growth / min")], 12, 13, 12, 8, fill=0),
         ts("Uncertain share by threshold", [
             ('1 - sum(rate(riskpulse_ml_prediction_uncertainty_bucket{le="0.1"}[10m])) / sum(rate(riskpulse_ml_prediction_uncertainty_count[10m]))', "≥ 0.10"),
             ('1 - sum(rate(riskpulse_ml_prediction_uncertainty_bucket{le="0.25"}[10m])) / sum(rate(riskpulse_ml_prediction_uncertainty_count[10m]))', "≥ 0.25"),
@@ -290,7 +290,7 @@ def errors_alerts() -> dict:
         stat("Warning", 'count(ALERTS{alertstate="firing", severity="warning"}) or vector(0)', 8, 0, 4, 4, steps=[("green", None), ("orange", 1)]),
         stat("Pending", 'count(ALERTS{alertstate="pending"}) or vector(0)', 12, 0, 4, 4),
         stat("5xx ratio (all services)", f'sum(rate(http_server_requests_seconds_count{{{SPRING}, status=~"5.."}}[5m])) / sum(rate(http_server_requests_seconds_count{{{SPRING}}}[5m]))', 16, 0, 4, 4, unit="percentunit", steps=[("green", None), ("orange", 0.01), ("red", 0.05)]),
-        stat("Audit delivery failures (1 h)", "sum(increase(riskpulse_audit_failures_total[1h])) or vector(0)", 20, 0, 4, 4, steps=[("green", None), ("red", 1)]),
+        stat("Audit delivery failures (1 h)", "sum(increase(fintech_risk_audit_failed_total[1h])) or vector(0)", 20, 0, 4, 4, steps=[("green", None), ("red", 1)]),
         table("Active alerts", 'ALERTS{alertstate=~"firing|pending"}', 0, 4, 24, 8),
         ts("5xx per service", [(f'sum by (application) (rate(http_server_requests_seconds_count{{{SPRING}, status=~"5.."}}[2m]))', "{{application}}")], 0, 12, 12, 8, unit="reqps"),
         ts("4xx per service", [(f'sum by (application) (rate(http_server_requests_seconds_count{{{SPRING}, status=~"4.."}}[2m]))', "{{application}}")], 12, 12, 12, 8, unit="reqps"),
@@ -314,10 +314,10 @@ def security_posture() -> dict:
         ts("Kyverno admission decisions", [("sum by (rule_result, policy_name) (rate(kyverno_policy_results_total[5m]))", "{{policy_name}} {{rule_result}}")], 0, 12, 12, 8),
         ts("Kyverno: blocked admissions", [('sum by (policy_name) (increase(kyverno_policy_results_total{rule_result="fail"}[15m]))', "{{policy_name}}")], 12, 12, 12, 8, stack=True),
         ts("Gateway: authentication failures and throttling", [('sum by (status) (rate(http_server_requests_seconds_count{application="api-gateway", status=~"401|403|429"}[5m]))', "{{status}}")], 0, 20, 12, 8, unit="reqps"),
-        ts("Account lockouts & refresh-token reuse (audit failures proxy)", [('sum(increase(http_server_requests_seconds_count{application="auth-service", uri="/api/auth/login", status="423"}[15m]))', "locked logins"), ('sum(increase(http_server_requests_seconds_count{application="auth-service", uri="/api/auth/refresh", status="401"}[15m]))', "refresh rejected")], 12, 20, 12, 8),
+        ts("SIEM: security alerts firing (AuthFailureSpike, AccessDeniedSpike, RateLimitAbuse, NewCriticalVulnerability)", [('sum by (alertname) (ALERTS{alertstate="firing", application="security"})', "{{alertname}}")], 12, 20, 12, 8, fill=0),
         ts("Pods not compliant (restarts / failed)", [('sum(kube_pod_status_phase{namespace="riskpulse", phase=~"Failed|Unknown"})', "failed pods")], 0, 28, 12, 6),
-        text("What feeds this dashboard", "Trivy Operator (continuous image / config / RBAC scans), Kyverno (admission policies, `verifyImages`), "
-             "gateway and auth-service request metrics. CI gates (CodeQL, Semgrep, Trivy, Gitleaks, ZAP…) report in the GitHub Security tab.", 12, 28, 12, 6),
+        text("What feeds this dashboard", "SIEM: Trivy Operator (image / config / RBAC scans), Kyverno (admission), gateway 401/403/429 and the security alert "
+             "rules. SOAR: every firing security alert is recorded automatically as SECURITY_INCIDENT in the audit trail (alert-sink playbook). CI gates (CodeQL, Semgrep, Trivy, Gitleaks, ZAP…) report in the GitHub Security tab.", 12, 28, 12, 6),
     ], desc="Continuous security posture: vulnerabilities, misconfigurations, admission control and abuse signals.")
 
 

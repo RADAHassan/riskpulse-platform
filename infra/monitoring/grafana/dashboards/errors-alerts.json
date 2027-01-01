@@ -339,7 +339,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(riskpulse_audit_failures_total[1h])) or vector(0)",
+          "expr": "sum(increase(fintech_risk_audit_failed_total[1h])) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "instant": true

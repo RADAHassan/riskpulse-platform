@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param([string]$ChartVersion = '93.10.0')
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # helm/kubectl write progress to stderr; exit codes are checked explicitly
 $root = Split-Path -Parent $PSScriptRoot
 $mon = Join-Path $root 'infra/monitoring'
 function Step($t) { Write-Host "==> $t" -ForegroundColor Cyan }
@@ -49,6 +49,13 @@ docker image inspect $sink *> $null
 if ($LASTEXITCODE -eq 0) { kind load docker-image $sink --name riskpulse | Out-Null }
 kubectl apply -k (Join-Path $mon 'exporters')
 kubectl apply -k $mon
+# SOAR playbook token (copied from riskpulse-secrets, never written to disk)
+$tok = kubectl -n riskpulse get secret riskpulse-secrets -o jsonpath='{.data.INTERNAL_SERVICE_TOKEN}' 2>$null
+if ($tok) {
+    kubectl -n monitoring delete secret soar-audit-token --ignore-not-found | Out-Null
+    kubectl -n monitoring create secret generic soar-audit-token "--from-literal=INTERNAL_SERVICE_TOKEN=$([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($tok)))" | Out-Null
+    kubectl -n monitoring rollout restart deploy/alert-sink | Out-Null
+}
 if ($LASTEXITCODE -ne 0) { throw 'kubectl apply -k infra/monitoring failed' }
 
 Write-Host ''

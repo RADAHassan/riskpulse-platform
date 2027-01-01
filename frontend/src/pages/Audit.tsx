@@ -1,66 +1,49 @@
 import { useState } from 'react'
 import { api } from '../api/client'
-import type { AuditEvent, AuditVerification, Page } from '../api/types'
-import { useAuth } from '../auth/AuthContext'
+import type { AuditEvent, Page } from '../api/types'
 import { Badge, Card, ErrorNote, Loading, Pager } from '../components/ui'
 import { shortId, when } from '../lib/format'
 import { useAsync } from '../lib/useAsync'
 
 export function Audit() {
-  const { hasRole } = useAuth()
   const [page, setPage] = useState(0)
-  const [action, setAction] = useState('')
-  const [resourceId, setResourceId] = useState('')
-  const query = `page=${page}&size=25${action ? `&action=${encodeURIComponent(action)}` : ''}${resourceId ? `&resourceId=${encodeURIComponent(resourceId)}` : ''}`
-  const { data, error, loading, reload } = useAsync(() => api<Page<AuditEvent>>(`/api/audit/events?${query}`), [query])
-  const [verification, setVerification] = useState<AuditVerification>()
-  const [verifyError, setVerifyError] = useState<string>()
-
-  async function verify() {
-    setVerifyError(undefined)
-    try {
-      setVerification(await api<AuditVerification>('/api/audit/events/verify'))
-    } catch (err) {
-      setVerifyError(err instanceof Error ? err.message : 'Verification failed')
-    }
-  }
+  const [eventType, setEventType] = useState('')
+  const [entityType, setEntityType] = useState('')
+  const query = new URLSearchParams({ page: String(page), size: '20', sort: 'occurredAt,desc' })
+  if (eventType) query.set('eventType', eventType)
+  if (entityType) query.set('entityType', entityType)
+  const { data, error, loading, reload } = useAsync(() => api<Page<AuditEvent>>(`/api/v1/audit/events?${query}`), [query.toString()])
 
   return (
     <>
       <div className="page-head">
         <h1>Audit trail</h1>
         <div className="row">
-          {hasRole('ADMIN') && <button onClick={verify}>Verify hash chain</button>}
+          <input aria-label="Event type" placeholder="event type (e.g. RISK_DECISION)" value={eventType} onChange={(e) => { setEventType(e.target.value.toUpperCase()); setPage(0) }} />
+          <input aria-label="Entity type" placeholder="entity type" value={entityType} onChange={(e) => { setEntityType(e.target.value); setPage(0) }} />
           <button onClick={reload}>Refresh</button>
         </div>
       </div>
-      <p className="muted">Append-only, hash-chained log of every decision (with the model version), review and security event.</p>
-      <ErrorNote error={error ?? verifyError} />
-      {verification && (
-        <p role="status" className={verification.valid ? 'ok-text' : 'error'}>
-          {verification.valid
-            ? `Chain intact: ${verification.checked} events verified.`
-            : `Chain BROKEN at #${verification.firstBrokenSeq}: ${verification.reason}`}
-        </p>
-      )}
+      <p className="muted">Append-only journal written by every service through <code>/internal/audit/events</code> (never exposed by the gateway).</p>
+      <ErrorNote error={error} />
       <Card>
-        <div className="row">
-          <input aria-label="Action filter" placeholder="Action (e.g. RISK_DECISION)" value={action} onChange={(e) => { setAction(e.target.value); setPage(0) }} />
-          <input aria-label="Resource filter" placeholder="Resource id" value={resourceId} onChange={(e) => { setResourceId(e.target.value); setPage(0) }} />
-        </div>
         {loading && !data ? <Loading what="audit events" /> : (
           <table>
-            <thead><tr><th>#</th><th>When</th><th>Actor</th><th>Action</th><th>Resource</th><th>Decision</th><th>Model</th><th>Hash</th></tr></thead>
+            <thead><tr><th>When</th><th>Event</th><th>Source</th><th>Entity</th><th>Actor</th><th>Outcome</th><th>Correlation</th><th>Details</th></tr></thead>
             <tbody>
               {data?.content.map((e) => (
-                <tr key={e.id} title={e.details}>
-                  <td>{e.seq}</td><td>{when(e.occurredAt)}</td><td>{e.actor} <span className="muted small">{e.actorRole}</span></td>
-                  <td>{e.action}</td><td>{e.resourceType} {shortId(e.resourceId)}</td>
-                  <td>{e.decision ? <Badge value={e.decision} /> : '—'}</td>
-                  <td className="small">{e.modelVersion ?? '—'}</td><td className="small mono">{e.hash.slice(0, 10)}…</td>
+                <tr key={e.id}>
+                  <td>{when(e.occurredAt)}</td>
+                  <td>{e.eventType}</td>
+                  <td className="small">{e.sourceService ?? '—'}</td>
+                  <td className="small">{e.entityType} {shortId(e.entityId)}</td>
+                  <td className="small">{e.actorRole} {e.actorId ? shortId(e.actorId) : ''}</td>
+                  <td><Badge value={e.outcome} /></td>
+                  <td className="small" title={e.correlationId}>{shortId(e.correlationId)}</td>
+                  <td className="small"><code>{e.payload ? JSON.stringify(e.payload).slice(0, 120) : ''}</code></td>
                 </tr>
               ))}
-              {data?.content.length === 0 && <tr><td colSpan={8} className="muted center">No events.</td></tr>}
+              {data?.content.length === 0 && <tr><td colSpan={8} className="muted center">No event.</td></tr>}
             </tbody>
           </table>
         )}

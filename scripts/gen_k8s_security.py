@@ -20,20 +20,22 @@ SPRING = ["api-gateway", "auth-service", "customer-service", "transaction-servic
 DBS = {"auth-service", "customer-service", "transaction-service", "risk-service", "notification-service",
        "audit-service", "mlflow", "postgres-exporter"}
 
-# (source, destination)
+# (source, destination): the calls of the team backend (API contract sections 2 and 3, internal endpoints I-01..I-06)
 EDGES = [
     ("frontend", "api-gateway"),
     ("api-gateway", "auth-service"), ("api-gateway", "customer-service"), ("api-gateway", "transaction-service"),
-    ("api-gateway", "risk-service"), ("api-gateway", "notification-service"), ("api-gateway", "audit-service"),
-    ("api-gateway", "ml-serving"),
-    ("transaction-service", "risk-service"), ("transaction-service", "audit-service"),
-    ("risk-service", "ml-serving"), ("risk-service", "audit-service"), ("risk-service", "notification-service"),
-    ("risk-service", "transaction-service"),
-    ("auth-service", "audit-service"), ("customer-service", "audit-service"),
+    ("api-gateway", "risk-service"), ("api-gateway", "audit-service"),
+    ("api-gateway", "ml-serving"),                       # GET /api/v1/ml/model/** and /projections (staff only)
+    ("transaction-service", "customer-service"),         # I-01 accounts, I-02 movements
+    ("transaction-service", "risk-service"),             # I-03 assessments
+    ("transaction-service", "audit-service"), ("transaction-service", "notification-service"),
+    ("risk-service", "ml-serving"),                      # POST /predict
+    ("risk-service", "transaction-service"),             # I-04 decision after a review
+    ("risk-service", "audit-service"), ("risk-service", "notification-service"),
     ("ml-serving", "mlflow"),
     ("mlops-pipeline", "mlflow"), ("mlops-pipeline", "ml-serving"),
-] + [(s, "auth-service") for s in SPRING if s != "auth-service"] + [(s, "postgres") for s in DBS]
-# every Spring service validates JWTs against the auth-service JWKS (egress to auth-service:8081)
+] + [(s, "postgres") for s in DBS]
+# HS256 access tokens: each service checks the signature locally, there is no JWKS call to auth-service.
 
 WORKLOADS = [*SPRING, "ml-serving", "frontend", "mlflow", "postgres", "postgres-exporter", "mlops-pipeline"]
 

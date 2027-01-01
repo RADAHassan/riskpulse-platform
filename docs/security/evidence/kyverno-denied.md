@@ -1,0 +1,16 @@
+# Kyverno / PSA denials captured on kind (2026-11-29)
+
+## Root + privileged pods (refused by Pod Security Admission "restricted")
+### 1. Pod root + tag latest + sans limits
+Error from server (Forbidden): pods "bad-root" is forbidden: violates PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "bad-root" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "bad-root" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "bad-root" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "bad-root" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
+
+### 2. Pod privilegie
+Error from server (Forbidden): pods "bad-priv" is forbidden: violates PodSecurity "restricted:latest": privileged (container "bad-priv" must not set securityContext.privileged=true), allowPrivilegeEscalation != false (container "bad-priv" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "bad-priv" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "bad-priv" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "bad-priv" must set securityContext.seccompProfile.type to "RuntimeDefault
+
+### 3. Registry non autorisee
+Error from server (Forbidden): pods "bad-reg" is forbidden: violates PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "bad-reg" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "bad-reg" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "bad-reg" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "bad-reg" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
+
+## PSA-compliant but non-conforming pods (refused by Kyverno)
+Error from server: error when creating "C:/Users/radah/AppData/Local/Temp/claude/ed2ebc139c1f973d/d136d89a-d630-48be-9b1d-de1b387f0493/scratchpad/kyverno-bad.yaml": admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy riskpulse-restrict-pod-security failed: Containers must set runAsNonRoot=true, allowPrivilegeEscalation=false, readOnlyRootFilesystem=true and drop ALL capabilities.; Policy riskpulse-disallow-latest-tag failed: The :latest tag is forbidden: use an immutabl
+Error from server: error when creating "C:/Users/radah/AppData/Local/Temp/claude/ed2ebc139c1f973d/d136d89a-d630-48be-9b1d-de1b387f0493/scratchpad/kyverno-bad.yaml": admission webhook "vpol.validate.kyverno.svc-fail-finegrained-riskpulse-require-probes" denied the request: Policy riskpulse-require-probes failed: Liveness and readiness probes are required on every container.
+Error from server: error when creating "C:/Users/radah/AppData/Local/Temp/claude/ed2ebc139c1f973d/d136d89a-d630-48be-9b1d-de1b387f0493/scratchpad/kyverno-bad.yaml": admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy riskpulse-restrict-pod-security failed: Containers must set runAsNonRoot=true, allowPrivilegeEscalation=false, readOnlyRootFilesystem=true and drop ALL capabilities.

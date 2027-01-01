@@ -1,149 +1,167 @@
 #!/usr/bin/env bash
-# End-to-end test through the API gateway: login -> simulator -> decisions -> human review -> audit -> metrics.
-# Used locally (Docker Compose), in CI (kind) and after every rollout.
-#
-# Env: GATEWAY (default http://localhost:8080)  ADMIN_USER/ADMIN_PASSWORD  ANALYST_USER/ANALYST_PASSWORD
-#      PROMETHEUS (default http://localhost:9090, set E2E_SKIP_PROM=1 to skip)  MLFLOW (default http://localhost:5000, E2E_SKIP_MLFLOW=1)
-#      DEMO_CSV (default ml/artifacts/demo_transactions.csv)
-set -euo pipefail
+# End-to-end test through the API gateway, following the team API contract (/api/v1/**). Bash twin of scripts/e2e.ps1 (CI).
+#   GATEWAY=http://localhost:8080 ADMIN_PASSWORD=... ANALYST_PASSWORD=... bash scripts/e2e.sh
+# Needs curl and jq. Set E2E_SKIP_PROM=1 / E2E_SKIP_MLFLOW=1 to skip the Prometheus / MLflow checks.
+set -uo pipefail
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GATEWAY="${GATEWAY:-http://localhost:8080}"
 PROMETHEUS="${PROMETHEUS:-http://localhost:9090}"
 MLFLOW="${MLFLOW:-http://localhost:5000}"
-ADMIN_USER="${ADMIN_USER:-admin}"
-ANALYST_USER="${ANALYST_USER:-analyst}"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEMO_CSV="${DEMO_CSV:-$ROOT/ml/artifacts/demo_transactions.csv}"
-
 if [[ -f "$ROOT/infra/docker/.env" ]]; then
-  # shellcheck disable=SC1091
-  set -a; source <(grep -E '^(SEED_ADMIN_PASSWORD|SEED_ANALYST_PASSWORD)=' "$ROOT/infra/docker/.env" | tr -d '\r'); set +a
+  set -a; source <(grep -E '^(ADMIN_BOOTSTRAP_EMAIL|ADMIN_BOOTSTRAP_PASSWORD|ANALYST_EMAIL|ANALYST_PASSWORD)=' "$ROOT/infra/docker/.env" | tr -d '\r'); set +a
 fi
-ADMIN_PASSWORD="${ADMIN_PASSWORD:-${SEED_ADMIN_PASSWORD:-}}"
-ANALYST_PASSWORD="${ANALYST_PASSWORD:-${SEED_ANALYST_PASSWORD:-}}"
-[[ -n "$ADMIN_PASSWORD" && -n "$ANALYST_PASSWORD" ]] || { echo "ADMIN_PASSWORD / ANALYST_PASSWORD are required"; exit 2; }
+ADMIN_EMAIL="${ADMIN_EMAIL:-${ADMIN_BOOTSTRAP_EMAIL:-admin@riskpulse.local}}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-${ADMIN_BOOTSTRAP_PASSWORD:-}}"
+ANALYST_EMAIL="${ANALYST_EMAIL:-analyst@riskpulse.local}"
+ANALYST_PASSWORD="${ANALYST_PASSWORD:-}"
+[[ -n "$ADMIN_PASSWORD" && -n "$ANALYST_PASSWORD" ]] || { echo "ADMIN_PASSWORD / ANALYST_PASSWORD are required" >&2; exit 2; }
 
-command -v jq >/dev/null || { echo "jq is required"; exit 2; }
 PASS=0; FAIL=0
-pass() { PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
-fail() { FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
-check() { # check "<description>" <command...>
-  local d="$1"; shift
-  if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi
-}
+pass() { PASS=$((PASS + 1)); echo "  PASS $1"; }
+fail() { FAIL=$((FAIL + 1)); echo "  FAIL $1"; }
+check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
 
-BODY=""; STATUS=""
-call() { # call METHOD PATH [TOKEN] [JSON]
-  local method="$1" path="$2" token="${3:-}" data="${4:-}"
-  local args=(-sS -o /tmp/e2e.body -w '%{http_code}' -X "$method" "$GATEWAY$path" -H 'Content-Type: application/json')
-  [[ -n "$token" ]] && args+=(-H "Authorization: Bearer $token")
-  [[ -n "$data" ]] && args+=(--data "$data")
-  STATUS="$(curl "${args[@]}" || true)"; BODY="$(cat /tmp/e2e.body 2>/dev/null || true)"
+BODY_FILE="$(mktemp)"; trap 'rm -f "$BODY_FILE"' EXIT
+STATUS=""; BODY=""
+# call METHOD PATH [TOKEN] [JSON] [IDEMPOTENCY_KEY]
+call() {
+  local args=(-s -o "$BODY_FILE" -w '%{http_code}' -X "$1" "$GATEWAY$2" -H 'Content-Type: application/json')
+  [[ -n "${3:-}" ]] && args+=(-H "Authorization: Bearer $3")
+  [[ -n "${4:-}" ]] && args+=(--data-binary "$4")
+  [[ -n "${5:-}" ]] && args+=(-H "Idempotency-Key: $5")
+  STATUS="$(curl "${args[@]}" || echo 000)"; BODY="$(cat "$BODY_FILE")"
 }
-status_is() { [[ "$STATUS" == "$1" ]]; }
-jq_eq() { [[ "$(jq -r "$1" <<<"$BODY")" == "$2" ]]; }
+j() { jq -r "$1" <<<"$BODY" 2>/dev/null; }
+is() { [[ "$1" == "$2" ]]; }
+in_list() { local v="$1"; shift; for x in "$@"; do [[ "$v" == "$x" ]] && return 0; done; return 1; }
+uuid() { cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid; print(uuid.uuid4())'; }
+login() { call POST /api/v1/auth/login "" "$(jq -n --arg e "$1" --arg p "$2" '{email:$e,password:$p}')"; }
 
-row_json() { # row_json <fraud 0|1> <n>  -> {"amount":..,"features":[..]} of the n-th matching row
-  awk -F, -v want="$1" -v n="$2" 'NR>1 && $NF==want { c++; if (c==n) { printf "{\"amount\":%s,\"features\":[", $1; for (i=2;i<=29;i++) printf "%s%s", $i, (i<29?",":""); print "]}"; exit } }' "$DEMO_CSV"
-}
+# held-out ULB rows with a unique amount (ml-service replays their real components)
+mapfile -t FRAUD < <(awk -F, 'NR>1 {a=sprintf("%.2f",$1); n[a]++; f[a]=$NF+0} END {for (k in n) if (n[k]==1 && k>=1 && f[k]==1) print k}' "$ROOT/ml/artifacts/demo_transactions.csv" | sort -n | head -12)
+mapfile -t LEGIT < <(awk -F, 'NR>1 {a=sprintf("%.2f",$1); n[a]++; f[a]=$NF+0} END {for (k in n) if (n[k]==1 && k>=1 && f[k]==0) print k}' "$ROOT/ml/artifacts/demo_transactions.csv" | sort -n | head -8)
 
 echo "== 1. platform is up"
-call GET /actuator/health/readiness; check "gateway readiness is UP" status_is 200
-call GET /openapi.yaml; check "OpenAPI document is public" status_is 200
+call GET /actuator/health/readiness; check "gateway readiness is UP" is "$STATUS" 200
+call GET /docs/auth/v3/api-docs; check "aggregated Swagger (auth-service API docs) is public" is "$STATUS" 200
 
-echo "== 2. authentication"
-call POST /api/auth/login "" '{"username":"'"$ADMIN_USER"'","password":"definitely-wrong-password"}'; check "wrong password -> 401" status_is 401
-call POST /api/auth/login "" '{"username":"'"$ADMIN_USER"'","password":"'"$ADMIN_PASSWORD"'"}'; check "admin login -> 200" status_is 200
-ADMIN="$(jq -r .accessToken <<<"$BODY")"
-call POST /api/auth/login "" '{"username":"'"$ANALYST_USER"'","password":"'"$ANALYST_PASSWORD"'"}'; check "analyst login -> 200" status_is 200
-ANALYST="$(jq -r .accessToken <<<"$BODY")"
-call GET /api/customers; check "anonymous request -> 401 (problem+json)" status_is 401
-call GET /internal/audit/events "$ADMIN"; check "internal API is not exposed -> 404" status_is 404
+echo "== 2. authentication (A-01, A-02, A-05)"
+login "$ADMIN_EMAIL" "definitely-wrong-password-1"; check "wrong password -> 401 INVALID_CREDENTIALS" is "$STATUS:$(j .code)" "401:INVALID_CREDENTIALS"
+login "$ADMIN_EMAIL" "$ADMIN_PASSWORD"; check "admin login -> 200 with role ADMIN" is "$STATUS:$(j .user.role)" "200:ADMIN"; ADMIN="$(j .accessToken)"
+call POST /api/v1/auth/users "$ADMIN" "$(jq -n --arg e "$ANALYST_EMAIL" --arg p "$ANALYST_PASSWORD" '{email:$e,role:"ANALYST",temporaryPassword:$p}')"
+check "admin creates the analyst account (201, or 409 if it exists)" in_list "$STATUS" 201 409
+login "$ANALYST_EMAIL" "$ANALYST_PASSWORD"; check "analyst login -> 200 with role ANALYST" is "$STATUS:$(j .user.role)" "200:ANALYST"; ANALYST="$(j .accessToken)"
+check "login response never contains a password" bash -c '! grep -qi password <<<"$0"' "$BODY"
+call GET /api/v1/transactions; check "anonymous request -> 401 UNAUTHENTICATED" is "$(j .code)" UNAUTHENTICATED
+call GET /internal/audit/events "$ADMIN"
+check "internal API is not exposed (no JSON data)" bash -c '[[ "$0" =~ ^(401|403|404)$ ]] || { [[ "$0" == 200 ]] && grep -qi "<html" <<<"$1"; }' "$STATUS" "$BODY"
 
-echo "== 3. customers and ownership (BOLA)"
-SUFFIX="$(date +%s)$RANDOM"
-mk_customer() { call POST /api/customers "$ADMIN" '{"firstName":"E2E","lastName":"'"$1"'","email":"e2e-'"$1-$SUFFIX"'@example.com","country":"FR","segment":"STANDARD"}'; jq -r .id <<<"$BODY"; }
-C1="$(mk_customer one)"; C2="$(mk_customer two)"
-check "customers created" test -n "$C1" -a "$C1" != null -a -n "$C2" -a "$C2" != null
-mk_user() { call POST /api/auth/users "$ADMIN" '{"username":"'"$1-$SUFFIX"'","password":"E2e-Passw0rd-'"$SUFFIX"'","role":"CUSTOMER","customerId":"'"$2"'"}'; }
-mk_user cust1 "$C1"; check "customer user 1 created" status_is 201
-mk_user cust2 "$C2"; check "customer user 2 created" status_is 201
-call POST /api/auth/login "" '{"username":"cust1-'"$SUFFIX"'","password":"E2e-Passw0rd-'"$SUFFIX"'"}'; T1="$(jq -r .accessToken <<<"$BODY")"
-call POST /api/auth/login "" '{"username":"cust2-'"$SUFFIX"'","password":"E2e-Passw0rd-'"$SUFFIX"'"}'; T2="$(jq -r .accessToken <<<"$BODY")"
-call GET "/api/customers/$C1" "$T1"; check "customer reads own record" status_is 200
-call GET "/api/customers/$C2" "$T1"; check "customer cannot read another customer (403)" status_is 403
-call GET /api/customers "$T1"; check "customer cannot list customers (403)" status_is 403
-call GET /api/audit/events "$T1"; check "customer cannot read the audit trail (403)" status_is 403
-call GET /api/ml/model/info "$T1"; check "customer cannot reach ml endpoints (403)" status_is 403
-
-echo "== 4. decisions"
-LEGIT="$(row_json 0 3)"; FRAUD1="$(row_json 1 1)"
-call POST /api/transactions "$T1" "$(jq -c --arg c "$C1" '. + {customerId:$c, merchant:"e2e legit"}' <<<"$LEGIT")"
-check "legit transaction accepted (201)" status_is 201
-check "legit transaction is APPROVED" jq_eq .decision APPROVE
-LEGIT_TX="$(jq -r .id <<<"$BODY")"
-call GET "/api/transactions/$LEGIT_TX" "$T2"; check "customer 2 cannot read customer 1 transaction (403)" status_is 403
-call GET "/api/transactions/$LEGIT_TX" "$T1"; check "customer 1 reads own transaction" status_is 200
-call POST /api/transactions "$T2" "$(jq -c --arg c "$C1" '. + {customerId:$c}' <<<"$LEGIT")"; check "customer cannot submit for another customer (403)" status_is 403
-NOT_APPROVED=0
-for n in 1 2 3 4 5 6; do
-  call POST /api/transactions "$T1" "$(jq -c --arg c "$C1" '. + {customerId:$c, merchant:"e2e fraud-like"}' <<<"$(row_json 1 $n)")"
-  [[ "$(jq -r .decision <<<"$BODY")" != "APPROVE" ]] && NOT_APPROVED=$((NOT_APPROVED+1))
+echo "== 3. client onboarding (A-01, C-01, C-07)"
+SUFFIX="$RANDOM$RANDOM"; PW="E2e-${RANDOM}${RANDOM}x1"
+declare -a TOK ACC NUM
+for i in 1 2; do
+  email="e2e-$i-$SUFFIX@client.test"
+  call POST /api/v1/auth/register "" "$(jq -n --arg e "$email" --arg p "$PW" '{email:$e,password:$p,role:"ADMIN"}')"
+  [[ $i == 1 ]] && check "register -> 201, role forced to CLIENT even if ADMIN is asked" is "$STATUS:$(j .role)" "201:CLIENT"
+  login "$email" "$PW"; TOK[$i]="$(j .accessToken)"
+  call POST /api/v1/customers "${TOK[$i]}" "$(jq -n --arg n "Client$i" --arg ph "+2126$((10000000 + RANDOM * 1000 + RANDOM % 1000))" '{firstName:"E2E",lastName:$n,phone:$ph,birthDate:"1990-05-17",address:"1 rue des Tests, Rabat"}')"
+  check "customer profile $i created (201)" is "$STATUS" 201
+  call POST /api/v1/customers/me/accounts "${TOK[$i]}" '{"type":"CHECKING","currency":"MAD"}'
+  check "checking account $i opened with a zero balance" is "$STATUS:$(j '.balance|tonumber')" "201:0"
+  ACC[$i]="$(j .id)"; NUM[$i]="$(j .accountNumber)"
 done
-check "fraud-like transactions are not all approved ($NOT_APPROVED/6 flagged)" test "$NOT_APPROVED" -ge 1
 
-echo "== 5. simulator"
-call POST /api/transactions/simulate "$T1" '{"count":10}'; check "customer cannot use the simulator (403)" status_is 403
-call POST /api/transactions/simulate "$ADMIN" '{"count":100,"fraudRatio":0.6}'; check "admin simulator runs" status_is 200
-check "100 simulated transactions processed" jq_eq .processed 100
-SUM="$(jq '.approved + .humanReview + .declined' <<<"$BODY")"
-check "decisions add up ($SUM)" test "$SUM" = 100
-echo "     simulator: $(jq -c . <<<"$BODY")"
+echo "== 4. ownership and roles (BOLA)"
+call GET "/api/v1/accounts/${ACC[1]}" "${TOK[1]}"; check "client reads own account" is "$STATUS" 200
+call GET "/api/v1/accounts/${ACC[1]}" "${TOK[2]}"; check "client cannot read another client account (404)" is "$STATUS" 404
+call GET /api/v1/customers "${TOK[1]}"; check "client cannot list customers (403)" is "$STATUS" 403
+call GET /api/v1/audit/events "${TOK[1]}"; check "client cannot read the audit trail (403)" is "$STATUS" 403
+call GET /api/v1/risk/reviews "${TOK[1]}"; check "client cannot open the review queue (403)" is "$STATUS" 403
+call GET /api/v1/ml/model/info "${TOK[1]}"; check "client cannot read the model (403)" is "$STATUS" 403
+call POST /api/v1/transactions/deposits "$ADMIN" "{\"accountId\":\"${ACC[1]}\",\"amount\":10,\"currency\":\"MAD\",\"method\":\"CASH\"}" "$(uuid)"
+check "admin cannot create transactions (403)" is "$STATUS" 403
 
-echo "== 6. human review"
-call GET "/api/reviews?status=OPEN&size=5" "$ANALYST"; check "analyst reads the review queue" status_is 200
-OPEN="$(jq -r .totalElements <<<"$BODY")"
-check "review queue is not empty ($OPEN open)" test "$OPEN" -ge 1
-REVIEW="$(jq -r '.content[0].id' <<<"$BODY")"; REVIEW_TX="$(jq -r '.content[0].transactionId' <<<"$BODY")"
-check "review exposes probability, uncertainty and model version" jq -e '.content[0] | (.probability != null or .reason != null) and .modelVersion != null' <<<"$BODY"
-call POST "/api/reviews/$REVIEW/resolve" "$T1" '{"resolution":"APPROVE"}'; check "customer cannot resolve a review (403)" status_is 403
-call POST "/api/reviews/$REVIEW/resolve" "$ANALYST" '{"resolution":"APPROVE","note":"e2e: verified with the customer"}'; check "analyst resolves the review" status_is 200
-check "review is APPROVED" jq_eq .status APPROVED
-call POST "/api/reviews/$REVIEW/resolve" "$ANALYST" '{"resolution":"REJECT"}'; check "second resolution -> 409" status_is 409
-sleep 1
-call GET "/api/transactions/$REVIEW_TX" "$ADMIN"; check "transaction reflects the human decision" jq_eq .status APPROVED
+echo "== 5. transactions scored by the model (T-01..T-05, I-03)"
+DEP="{\"accountId\":\"${ACC[1]}\",\"amount\":5000.00,\"currency\":\"MAD\",\"method\":\"CASH\",\"description\":\"e2e salary\"}"
+call POST /api/v1/transactions/deposits "${TOK[1]}" "$DEP"; check "deposit without Idempotency-Key -> 400 MISSING_IDEMPOTENCY_KEY" is "$STATUS:$(j .code)" "400:MISSING_IDEMPOTENCY_KEY"
+KEY="$(uuid)"
+call POST /api/v1/transactions/deposits "${TOK[1]}" "$DEP" "$KEY"; check "ordinary deposit accepted (201) and APPROVED" is "$STATUS:$(j .status)" "201:APPROVED"
+DEP_ID="$(j .id)"; check "client does not see the risk details" is "$(j .risk)" null
+call POST /api/v1/transactions/deposits "${TOK[1]}" "$DEP" "$KEY"; check "same Idempotency-Key and body -> original replayed (same id)" is "$(j .id)" "$DEP_ID"
+call POST /api/v1/transactions/deposits "${TOK[1]}" "{\"accountId\":\"${ACC[1]}\",\"amount\":7000.00,\"currency\":\"MAD\",\"method\":\"CASH\"}" "$KEY"
+check "same key, different body -> 409 IDEMPOTENCY_KEY_REUSED" is "$STATUS:$(j .code)" "409:IDEMPOTENCY_KEY_REUSED"
+call GET "/api/v1/accounts/${ACC[1]}" "${TOK[1]}"; check "balance credited once (5000.00)" is "$(j '.balance|tonumber')" 5000
+call POST /api/v1/transactions/withdrawals "${TOK[1]}" "{\"accountId\":\"${ACC[1]}\",\"amount\":10,\"currency\":\"MAD\",\"method\":\"CASH\"}" "$(uuid)"
+check "withdrawal with a deposit method -> 400 INVALID_METHOD_FOR_TYPE" is "$(j .code)" INVALID_METHOD_FOR_TYPE
+call POST /api/v1/transactions/transfers "${TOK[1]}" "{\"sourceAccountId\":\"${ACC[1]}\",\"destinationAccountNumber\":\"${NUM[2]}\",\"amount\":250.00,\"currency\":\"MAD\",\"method\":\"ONLINE\",\"description\":\"e2e rent\"}" "$(uuid)"
+check "transfer to another client accepted (201)" is "$STATUS:$(j .type)" "201:TRANSFER"
+if [[ "$(j .status)" == APPROVED ]]; then call GET "/api/v1/accounts/${ACC[2]}" "${TOK[2]}"; check "destination credited after approval" is "$(j '.balance|tonumber')" 250; fi
+call GET "/api/v1/transactions/$DEP_ID" "${TOK[2]}"; check "client 2 cannot read client 1 transaction (404)" is "$STATUS" 404
+call GET "/api/v1/transactions?size=50" "${TOK[1]}"; check "client 1 lists own transactions" test "$(j .totalElements)" -ge 2
 
-echo "== 7. audit trail and notifications"
-call GET "/api/audit/events?action=RISK_DECISION&size=5" "$ANALYST"; check "audit holds RISK_DECISION events" status_is 200
-check "audit events carry the model version" jq -e '.content[0].modelVersion != null' <<<"$BODY"
-call GET "/api/audit/events?action=REVIEW_RESOLVED&resourceId=$REVIEW_TX" "$ANALYST"; check "review resolution is audited" jq -e '.totalElements >= 1' <<<"$BODY"
-call GET /api/audit/events/verify "$ADMIN"; check "audit hash chain is intact" jq_eq .valid true
-call GET /api/notifications "$ANALYST"; check "notifications exist for review/decline" jq -e '.totalElements >= 1' <<<"$BODY"
+FLAGGED=0; FINAL=0; TOTAL=0
+for a in "${FRAUD[@]}"; do
+  call POST /api/v1/transactions/deposits "${TOK[1]}" "{\"accountId\":\"${ACC[1]}\",\"amount\":$a,\"currency\":\"MAD\",\"method\":\"BANK_TRANSFER\",\"description\":\"e2e ulb replay\"}" "$(uuid)"
+  s="$(j .status)"; TOTAL=$((TOTAL + 1)); [[ "$s" != APPROVED ]] && FLAGGED=$((FLAGGED + 1)); in_list "$s" APPROVED BLOCKED UNDER_REVIEW && FINAL=$((FINAL + 1))
+done
+check "fraud-like ULB rows are not all approved ($FLAGGED/${#FRAUD[@]} blocked or under review)" test "$FLAGGED" -ge 1
+for a in "${LEGIT[@]}"; do
+  call POST /api/v1/transactions/deposits "${TOK[2]}" "{\"accountId\":\"${ACC[2]}\",\"amount\":$a,\"currency\":\"MAD\",\"method\":\"BANK_TRANSFER\",\"description\":\"e2e ulb replay\"}" "$(uuid)"
+  s="$(j .status)"; TOTAL=$((TOTAL + 1)); in_list "$s" APPROVED BLOCKED UNDER_REVIEW && FINAL=$((FINAL + 1))
+done
+check "every transaction got a final status" is "$FINAL" "$TOTAL"
 
-echo "== 8. model serving"
-call GET /api/ml/model/info "$ANALYST"; check "model info reachable by analyst" status_is 200
-echo "     model: $(jq -c '{model_version, registry_version, model_source, alias}' <<<"$BODY")"
-call POST /api/ml/predict "$ADMIN" '{}'; check "/predict is not exposed through the gateway" test "$STATUS" = 404 -o "$STATUS" = 403
-call GET /api/ml/projections "$ANALYST"; check "projections endpoint" jq -e '.points | length > 0' <<<"$BODY"
-
-if [[ "${E2E_SKIP_MLFLOW:-0}" != 1 ]]; then
-  echo "== 9. MLflow registry"
-  code="$(curl -sS -o /tmp/e2e.mlflow -w '%{http_code}' "$MLFLOW/api/2.0/mlflow/registered-models/alias?name=riskpulse-fraud&alias=champion" || true)"
-  check "model riskpulse-fraud has a champion alias" test "$code" = 200
+echo "== 6. human review (R-01..R-03, I-04)"
+call GET "/api/v1/transactions?size=100" "$ANALYST"
+check "analyst sees every transaction with the model decision" test "$(j '[.content[] | select(.risk)] | length')" -ge 1
+check "risk details carry probability, uncertainty and model version" test "$(j '[.content[] | select(.risk.modelVersion and (.risk.uncertainty != null))] | length')" -ge 1
+call GET "/api/v1/risk/reviews?status=PENDING&size=100" "$ANALYST"; check "review queue reachable by the analyst" is "$STATUS" 200
+CASE="$(j '.content[0].id')"; CASE_TX="$(j '.content[0].transactionId')"
+check "review queue is not empty" test "$CASE" != null
+if [[ "$CASE" != null ]]; then
+  check "review exposes reason, probability, uncertainty, model version" test "$(j '.content[0].assessment | (.reason != null and .modelVersion != null)')" = true
+  call POST "/api/v1/risk/reviews/$CASE/verdict" "$ADMIN" '{"verdict":"APPROVE","comment":"not allowed"}'; check "admin cannot give a verdict (403)" is "$STATUS" 403
+  call POST "/api/v1/risk/reviews/$CASE/verdict" "$ANALYST" '{"verdict":"APPROVE","comment":"ok"}'; check "comment shorter than 5 characters -> 400" is "$STATUS" 400
+  call POST "/api/v1/risk/reviews/$CASE/verdict" "$ANALYST" '{"verdict":"BLOCK","comment":"e2e: pattern matches a known fraud burst"}'
+  check "analyst blocks the transaction (200, DONE)" is "$STATUS:$(j .status):$(j .verdict)" "200:DONE:BLOCK"
+  call POST "/api/v1/risk/reviews/$CASE/verdict" "$ANALYST" '{"verdict":"APPROVE","comment":"changed my mind"}'; check "second verdict -> 409 REVIEW_ALREADY_DONE" is "$(j .code)" REVIEW_ALREADY_DONE
+  for _ in $(seq 10); do call GET "/api/v1/transactions/$CASE_TX" "$ANALYST"; [[ "$(j .status)" == BLOCKED ]] && break; sleep 0.5; done
+  check "transaction reflects the human verdict (BLOCKED)" is "$(j .status)" BLOCKED
 fi
 
-if [[ "${E2E_SKIP_PROM:-0}" != 1 ]]; then
+echo "== 7. audit trail (AU-01, I-06)"
+for _ in $(seq 10); do call GET "/api/v1/audit/events?eventType=RISK_DECISION&size=50" "$ADMIN"; [[ "$(j .totalElements)" -ge 1 ]] 2>/dev/null && break; sleep 0.5; done
+check "RISK_DECISION events recorded with the model version" test "$(j '[.content[] | select(.payload.modelVersion)] | length')" -ge 1
+if [[ "$CASE" != null ]]; then
+  for _ in $(seq 10); do call GET "/api/v1/audit/events?eventType=REVIEW_VERDICT&entityId=$CASE_TX" "$ADMIN"; [[ "$(j .totalElements)" -ge 1 ]] 2>/dev/null && break; sleep 0.5; done
+  check "the analyst verdict is audited (REVIEW_VERDICT, actor ANALYST)" is "$(j '.content[0].actorRole')" ANALYST
+fi
+call GET /api/v1/audit/events "$ANALYST"; check "analyst cannot read the audit trail (403)" is "$STATUS" 403
+
+echo "== 8. model through the gateway (read only)"
+call GET /api/v1/ml/model/info "$ANALYST"; check "model info reachable by staff" test -n "$(j '.model_version // empty')"
+echo "     model: $(j .model_version) registry v$(j .registry_version) via $(j .model_source)"
+call GET /api/v1/ml/projections "$ANALYST"; check "projections endpoint (PCA / t-SNE / UMAP)" is "$STATUS" 200
+call POST /api/v1/ml/predict "$ANALYST" '{"amount":1}'; check "/predict is not exposed through the gateway (403)" is "$STATUS" 403
+
+if [[ -z "${E2E_SKIP_MLFLOW:-}" ]]; then
+  echo "== 9. MLflow registry"
+  code="$(curl -s -o /dev/null -w '%{http_code}' "$MLFLOW/api/2.0/mlflow/registered-models/alias?name=riskpulse-fraud&alias=champion")"
+  check "model riskpulse-fraud has a champion alias" is "$code" 200
+fi
+
+if [[ -z "${E2E_SKIP_PROM:-}" ]]; then
   echo "== 10. Prometheus metrics"
-  q() { curl -sSG "$PROMETHEUS/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "0"'; }
-  for _ in $(seq 1 12); do
-    [[ "$(q 'sum(riskpulse_transactions_total)')" != "0" && "$(q 'sum(riskpulse_ml_predictions_total)')" != "0" ]] && break; sleep 5
-  done
-  check "riskpulse_transactions_total > 0" test "$(q 'sum(riskpulse_transactions_total) > 0')" != 0
-  check "riskpulse_ml_predictions_total > 0" test "$(q 'sum(riskpulse_ml_predictions_total) > 0')" != 0
-  check "riskpulse_review_queue_size is exported" test "$(curl -sSG "$PROMETHEUS/api/v1/query" --data-urlencode 'query=riskpulse_review_queue_size' | jq '.data.result | length')" -ge 1
-  check "all scrape targets are up" test "$(q 'count(up{job=~"riskpulse-.*"} == 0) or vector(0)')" = 0
+  q() { curl -s --get "$PROMETHEUS/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "0"'; }
+  for _ in $(seq 12); do [[ "$(q 'sum(fintech_transactions_created_total)')" != 0 && "$(q 'sum(riskpulse_ml_predictions_total)')" != 0 ]] && break; sleep 5; done
+  check "fintech_transactions_created_total > 0" test "$(q 'sum(fintech_transactions_created_total)' | cut -d. -f1)" -gt 0
+  check "fintech_risk_decisions_total > 0" test "$(q 'sum(fintech_risk_decisions_total)' | cut -d. -f1)" -gt 0
+  check "riskpulse_ml_predictions_total > 0" test "$(q 'sum(riskpulse_ml_predictions_total)' | cut -d. -f1)" -gt 0
+  check "fintech_risk_reviews_pending is exported" test "$(curl -s --get "$PROMETHEUS/api/v1/query" --data-urlencode 'query=fintech_risk_reviews_pending' | jq '.data.result | length')" -ge 1
+  check "all scrape targets are up" is "$(q 'count(up{job=~"riskpulse-.*"} == 0) or vector(0)')" 0
 fi
 
 echo
 echo "e2e: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 ]]
+[[ $FAIL -eq 0 ]]

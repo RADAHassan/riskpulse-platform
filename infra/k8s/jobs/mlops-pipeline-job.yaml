@@ -30,13 +30,13 @@ spec:
       containers:
         - name: pipeline
           image: ghcr.io/radahassan/riskpulse-mlops-pipeline:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           args: ["python", "mlops/pipeline/run_pipeline.py", "--mode", "import"]
           env:
             - { name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000" }
             - { name: SERVING_URL, value: "http://ml-serving:8000" }
             - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

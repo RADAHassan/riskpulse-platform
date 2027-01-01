@@ -1,0 +1,11 @@
+﻿{
+    "totalElements":  1,
+    "eventType":  "SECURITY_INCIDENT",
+    "sourceService":  "soar-playbook",
+    "actorRole":  "SYSTEM",
+    "entityId":  "AuthFailureSpike-d972f31126c61494",
+    "occurredAt":  "2026-12-25T16:55:36.822445Z",
+    "alertname":  "AuthFailureSpike",
+    "category":  "siem",
+    "summary":  "More than 30 rejected logins / tokens per minute at the gateway"
+}

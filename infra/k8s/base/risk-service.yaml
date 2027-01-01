@@ -38,6 +38,14 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app.kubernetes.io/name: risk-service }
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -47,7 +55,7 @@ spec:
       containers:
         - name: risk-service
           image: ghcr.io/radahassan/riskpulse-risk-service:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8084 }
           env:
@@ -55,24 +63,22 @@ spec:
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JAVA_TOOL_OPTIONS } }
             - name: SERVER_PORT
               value: "8084"
-            - name: JWT_ISSUER
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_ISSUER } }
-            - name: JWT_JWKS_URI
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: JWT_JWKS_URI } }
             - name: AUDIT_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: AUDIT_SERVICE_URL } }
-            - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
-            - name: SPRING_DATASOURCE_URL
-              value: jdbc:postgresql://postgres:5432/risk
-            - name: SPRING_DATASOURCE_USERNAME
-              value: risk_user
-            - name: SPRING_DATASOURCE_PASSWORD
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_RISK_PASSWORD } }
-            - name: ML_SERVING_URL
-              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVING_URL } }
             - name: NOTIFICATION_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: NOTIFICATION_SERVICE_URL } }
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/risk
+            - name: DB_USER
+              value: risk_user
+            - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+              value: "5"
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: POSTGRES_RISK_PASSWORD } }
+            - name: ML_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: riskpulse-config, key: ML_SERVICE_URL } }
             - name: TRANSACTION_SERVICE_URL
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: TRANSACTION_SERVICE_URL } }
           securityContext:
@@ -150,5 +156,6 @@ metadata:
   namespace: riskpulse
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels: { app.kubernetes.io/name: risk-service }

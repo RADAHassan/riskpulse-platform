@@ -24,6 +24,12 @@ PREDICTIONS = Counter(
     ["decision"],
     registry=REGISTRY,
 )
+FEATURE_SOURCE = Counter(
+    "riskpulse_ml_feature_source_total",
+    "Platform predictions by origin of the V1..V28 components (ulb-replay or neutral)",
+    ["source"],
+    registry=REGISTRY,
+)
 HUMAN_REVIEW = Counter(
     "riskpulse_ml_human_review_total",
     "Predictions routed to human review",

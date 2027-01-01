@@ -6,11 +6,11 @@ All containers run as non-root (UID 10001), with a read-only root filesystem (`/
 | Service | Container port | Image name | Database | Probes |
 | :--- | :---: | :--- | :--- | :--- |
 | `api-gateway` | 8080 | `riskpulse-api-gateway` | – | `/actuator/health/{liveness,readiness}` |
-| `auth-service` | 8081 | `riskpulse-auth-service` | `auth` | same |
+| `auth-service` (`Authentification-Service`) | 8081 | `riskpulse-auth-service` | `auth` | same |
 | `customer-service` | 8082 | `riskpulse-customer-service` | `customer` | same |
 | `transaction-service` | 8083 | `riskpulse-transaction-service` | `transaction` | same |
 | `risk-service` | 8084 | `riskpulse-risk-service` | `risk` | same |
-| `notification-service` | 8085 | `riskpulse-notification-service` | `notification` | same |
+| `notification-service` (`notification_service`) | 8085 | `riskpulse-notification-service` | `notification` | same |
 | `audit-service` | 8086 | `riskpulse-audit-service` | `audit` | same |
 | `ml-serving` (FastAPI) | 8000 | `riskpulse-ml-serving` | – | `/health/live`, `/health/ready` |
 | `frontend` (nginx-unprivileged) | 8080 | `riskpulse-frontend` | – | `/` |
@@ -26,44 +26,52 @@ These paths are never routed by the gateway and are only reachable inside the cl
 
 ## Environment variables
 
+The backend follows the team API contract (`docs/architecture/api-documentation/Contrat d'API .pdf`).
+
 ### Common (all Spring services)
 
 | Variable | Meaning |
 | :--- | :--- |
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres:5432/<db>` |
-| `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Per-service DB role (least privilege, one role per database) |
-| `JWT_ISSUER` | `riskpulse-auth` |
-| `JWT_JWKS_URI` | `http://auth-service:8081/.well-known/jwks.json` (resource servers) |
-| `SERVICE_KEY` | Shared key for `/internal/**` calls (header `X-Service-Key`) |
+| `DB_URL` | `jdbc:postgresql://postgres:5432/<db>` |
+| `DB_USER` / `DB_PASSWORD` | Per-service DB role (least privilege, one role per database) |
+| `INTERNAL_SERVICE_TOKEN` | Shared token, header `X-Service-Token`, for `/internal/**` (contract 7.3); also accepted by ml-serving |
+| `JWT_SECRET` | HS256 secret (at least 32 random characters) — gateway, auth, transaction and audit services |
+| `AUDIT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL` | Downstream services |
 | `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` |
 
-### auth-service
+No secret has a default value: a service without its secret refuses to start.
 
-`JWT_PRIVATE_KEY` (PKCS#8 PEM, base64), `JWT_PUBLIC_KEY` (X.509 PEM, base64), `JWT_PREVIOUS_PUBLIC_KEY` (optional, rotation),
-`JWT_KEY_ID`, `JWT_ACCESS_TTL` (default `PT15M`), `JWT_REFRESH_TTL` (default `P7D`),
-`LOGIN_MAX_FAILURES` (default 5), `LOGIN_LOCK_MINUTES` (default 15),
-`SEED_ADMIN_USERNAME`/`SEED_ADMIN_PASSWORD`, `SEED_ANALYST_USERNAME`/`SEED_ANALYST_PASSWORD`.
-If `JWT_PRIVATE_KEY` is absent the service generates an ephemeral key **only** with profile `dev`; it refuses to start otherwise.
+### auth-service (`backend/Authentification-Service`)
+
+`JWT_EXPIRATION_SECONDS` (default 1800), `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` (first ADMIN account,
+created at start-up if missing), `CORS_ALLOWED_ORIGINS`. Analysts are created by an admin (`POST /api/v1/auth/users`).
 
 ### api-gateway
 
-`CORS_ALLOWED_ORIGINS`, `RATE_LIMIT_IP_PER_MIN` (default 300), `RATE_LIMIT_USER_PER_MIN` (default 600),
-`MAX_REQUEST_BYTES` (default 1048576), `ML_SERVING_URL`, `SERVICE_KEY` (injected towards ml-serving only),
-`<SERVICE>_URL` for each downstream service.
+`CORS_ALLOWED_ORIGINS`, `RATE_LIMIT_LOGIN_PER_MINUTE` (contract default 5, per client IP), `RATE_LIMIT_DEFAULT_PER_MINUTE`
+(default 100, per user), `<SERVICE>_URL` for each routed service, `ML_SERVICE_URL` (read-only `/api/v1/ml/**`).
+The gateway validates the token, then sets `X-User-Id`, `X-User-Role`, `X-User-Email` and `X-Service-Token`;
+values sent by the client for these headers are always discarded. Behind nginx / the ingress the client IP comes
+from `X-Forwarded-For` (trusted only from private-range proxies).
 
 ### risk-service
 
-`ML_SERVING_URL`, `ML_SERVING_TIMEOUT_MS` (default 1500), `AUDIT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`,
-`TRANSACTION_SERVICE_URL`, `RISK_UNCERTAINTY_REVIEW_THRESHOLD` (default 0.25).
+`ML_SERVICE_URL`, `ML_TIMEOUT_MS` (default 500), `ML_MAX_RETRIES` (1), circuit breaker `ML_CB_*`,
+`RISK_THRESHOLD_APPROVE` (0.20), `RISK_THRESHOLD_BLOCK` (0.85), `RISK_THRESHOLD_UNCERTAINTY` (0.30),
+`TRANSACTION_SERVICE_URL`.
 
 ### transaction-service
 
-`RISK_SERVICE_URL`, `SIMULATOR_MAX_COUNT` (default 200).
+`CUSTOMER_SERVICE_URL`, `RISK_SERVICE_URL`, timeouts `CUSTOMER_TIMEOUT_MS`, `RISK_TIMEOUT_MS`, `MOVEMENT_TIMEOUT_MS`.
+
+### notification-service
+
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_STARTTLS`, `MAIL_FROM`.
 
 ### ml-serving
 
-`SERVICE_KEY`, `MLFLOW_TRACKING_URI` (optional), `MODEL_URI` (default `models:/riskpulse-fraud@champion`),
-`LOCAL_BUNDLE_PATH`, `LOCAL_CONFORMAL_PATH`, `MAX_BATCH_SIZE` (default 256), `ARTIFACTS_DIR`.
+`SERVICE_KEY` (= `INTERNAL_SERVICE_TOKEN`), `MLFLOW_TRACKING_URI` (optional), `MODEL_URI` (default
+`models:/riskpulse-fraud@champion`), `LOCAL_BUNDLE_PATH`, `LOCAL_CONFORMAL_PATH`, `MAX_BATCH_SIZE` (default 256), `ARTIFACTS_DIR`.
 
 ### frontend (build time)
 

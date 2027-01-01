@@ -7,8 +7,8 @@ import { useAsync } from '../lib/useAsync'
 const fmt = (v: unknown, d = 4): string => (typeof v === 'number' ? v.toFixed(d) : String(v ?? '—'))
 
 export function Model() {
-  const info = useAsync(() => api<ModelInfo>('/api/ml/model/info'), [])
-  const report = useAsync(() => api<ModelReport>('/api/ml/model/report'), [])
+  const info = useAsync(() => api<ModelInfo>('/api/v1/ml/model/info'), [])
+  const report = useAsync(() => api<ModelReport>('/api/v1/ml/model/report'), [])
   const r = report.data
   const serving = r?.conformal?.serving_oot_evaluation
   const pooled = r?.conformal?.pooled_oot
@@ -106,7 +106,7 @@ function Figure({ name, caption }: { name: string; caption: string }) {
   useEffect(() => {
     let url: string | undefined
     let cancelled = false
-    apiBlobUrl(`/api/ml/model/figures/${name}`)
+    apiBlobUrl(`/api/v1/ml/model/figures/${name}`)
       .then((u) => {
         url = u
         if (!cancelled) setSrc(u)

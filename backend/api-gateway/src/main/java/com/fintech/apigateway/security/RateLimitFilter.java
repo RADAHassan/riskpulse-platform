@@ -39,13 +39,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        boolean login = HttpMethod.POST.matches(request.getMethod())
-                && "/api/v1/auth/login".equals(request.getRequestURI());
+        // Anonymous entry points are limited per client IP: login (brute force) and registration
+        // (mass account creation). Separate buckets, so new accounts never block existing users' logins.
+        String anonymousBucket = anonymousBucket(request);
 
         String key;
         int limit;
-        if (login) {
-            key = "login:" + request.getRemoteAddr();
+        if (anonymousBucket != null) {
+            key = anonymousBucket + ":" + request.getRemoteAddr();
             limit = loginLimit;
         } else {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -71,5 +72,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /** "login" or "register" for the anonymous POST endpoints of auth-service, null otherwise. */
+    static String anonymousBucket(HttpServletRequest request) {
+        if (!HttpMethod.POST.matches(request.getMethod())) {
+            return null;
+        }
+        return switch (request.getRequestURI()) {
+            case "/api/v1/auth/login" -> "login";
+            case "/api/v1/auth/register" -> "register";
+            default -> null;
+        };
     }
 }

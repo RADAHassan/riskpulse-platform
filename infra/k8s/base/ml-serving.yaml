@@ -38,6 +38,14 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app.kubernetes.io/name: ml-serving }
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -47,12 +55,12 @@ spec:
       containers:
         - name: ml-serving
           image: ghcr.io/radahassan/riskpulse-ml-serving:0.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - { name: http, containerPort: 8000 }
           env:
             - name: SERVICE_KEY
-              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: SERVICE_KEY } }
+              valueFrom: { secretKeyRef: { name: riskpulse-secrets, key: INTERNAL_SERVICE_TOKEN } }
             - name: MLFLOW_TRACKING_URI
               valueFrom: { configMapKeyRef: { name: riskpulse-config, key: MLFLOW_TRACKING_URI } }
             - name: MODEL_URI
@@ -140,5 +148,6 @@ metadata:
   namespace: riskpulse
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels: { app.kubernetes.io/name: ml-serving }

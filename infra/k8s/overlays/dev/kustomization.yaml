@@ -18,6 +18,14 @@ images:
   - { name: ghcr.io/radahassan/riskpulse-mlflow, newTag: dev }
 
 patches:
+  # Laptop (kind): images are loaded with `kind load` and exist in no registry, so they must not be pulled.
+  # The base manifests use imagePullPolicy: Always (production, CI from GHCR); only this local profile relaxes it.
+  - target: { kind: Deployment }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent }
+  - target: { kind: StatefulSet }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent }
   - target: { kind: Deployment }
     patch: |-
       - { op: replace, path: /spec/replicas, value: 1 }

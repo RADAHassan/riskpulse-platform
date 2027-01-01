@@ -1,6 +1,15 @@
-export type Role = 'ADMIN' | 'ANALYST' | 'CUSTOMER'
-export type Decision = 'APPROVE' | 'HUMAN_REVIEW' | 'DECLINE'
-export type TxStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'UNDER_REVIEW' | 'PENDING_RISK'
+/** Types of the team API contract (docs/architecture/api-documentation, /api/v1/**). */
+
+export type Role = 'CLIENT' | 'ANALYST' | 'ADMIN'
+export type RiskDecision = 'APPROVE' | 'BLOCK' | 'REVIEW'
+export type TxStatus = 'PENDING' | 'APPROVED' | 'BLOCKED' | 'UNDER_REVIEW' | 'FAILED'
+export type TxType = 'TRANSFER' | 'WITHDRAWAL' | 'DEPOSIT'
+export type TxMethod = 'CASH' | 'CHEQUE' | 'BANK_TRANSFER' | 'ATM' | 'BRANCH' | 'ONLINE' | 'MOBILE'
+export type Currency = 'MAD' | 'EUR' | 'USD'
+export type AccountType = 'CHECKING' | 'SAVINGS'
+export type AccountStatus = 'OPEN' | 'FROZEN' | 'CLOSED'
+export type CustomerStatus = 'ACTIVE' | 'SUSPENDED' | 'CLOSED'
+export type ReviewStatus = 'PENDING' | 'DONE'
 
 export interface Page<T> {
   content: T[]
@@ -10,101 +19,115 @@ export interface Page<T> {
   totalPages: number
 }
 
-export interface TokenResponse {
-  accessToken: string
-  refreshToken: string
-  tokenType: string
-  expiresIn: number
-  username: string
+export interface User {
+  id: string
+  email: string
   role: Role
-  customerId: string | null
+  enabled: boolean
+  createdAt: string
+}
+
+export interface LoginResponse {
+  accessToken: string
+  tokenType: 'Bearer'
+  expiresIn: number
+  user: User
+}
+
+export interface Customer {
+  userId: string
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  birthDate: string
+  address: string
+  status: CustomerStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Account {
+  id: string
+  accountNumber: string
+  type: AccountType
+  currency: Currency
+  balance: number
+  availableBalance: number
+  status: AccountStatus
+  openedAt: string
+  overdraftLimit?: number
+  interestRate?: number
+  minimumBalance?: number
+}
+
+export interface RiskView {
+  decision: RiskDecision
+  reason: string
+  probability: number
+  uncertainty: number
+  modelVersion: string
 }
 
 export interface Transaction {
   id: string
-  customerId: string
-  amount: number
-  currency: string
-  merchant: string | null
+  reference?: string
+  type: TxType
   status: TxStatus
-  decision: Decision | null
-  reason: string | null
-  probability: number | null
-  uncertainty: number | null
-  modelVersion: string | null
-  simulated: boolean
-  createdAt: string
-  decidedAt: string | null
-}
-
-export interface Assessment {
-  transactionId: string
-  decision: Decision
-  reason: string
-  probability: number | null
-  uncertainty: number | null
-  modelVersion: string | null
-  registryVersion: string | null
-  conformalSet: string | null
-  fallback: boolean
-}
-
-export interface ReviewCase {
-  id: string
-  transactionId: string
-  customerId: string
   amount: number
-  probability: number | null
-  uncertainty: number | null
-  modelVersion: string | null
-  reason: string
-  status: 'OPEN' | 'APPROVED' | 'REJECTED'
-  resolvedBy: string | null
-  resolvedAt: string | null
-  note: string | null
+  currency: Currency
+  method: TxMethod
+  description?: string
+  accountId?: string
+  sourceAccountId?: string
+  destinationAccountNumber?: string
   createdAt: string
+  updatedAt?: string
+  /** ANALYST only */
+  risk?: RiskView
 }
 
-export interface Customer {
+export interface Review {
   id: string
-  firstName: string
-  lastName: string
-  email: string
-  country: string
-  segment: 'STANDARD' | 'PREMIUM'
+  transactionId: string
+  status: ReviewStatus
   createdAt: string
+  assessment: RiskView
+  verdict?: 'APPROVE' | 'BLOCK'
+  comment?: string
+  analystId?: string
+  reviewedAt?: string
 }
 
 export interface AuditEvent {
-  seq: number
   id: string
+  eventType: string
+  sourceService?: string
+  entityType: string
+  entityId: string
+  actorId?: string
+  actorRole: 'CLIENT' | 'ANALYST' | 'ADMIN' | 'SYSTEM'
+  action?: string
+  outcome?: 'SUCCESS' | 'FAILURE'
+  correlationId: string
+  payload?: Record<string, unknown>
   occurredAt: string
-  actor: string
-  actorRole: string
-  action: string
-  resourceType: string
-  resourceId: string
-  decision: string | null
-  modelVersion: string | null
-  details: string
-  hash: string
+  recordedAt: string
 }
 
-export interface RiskStats {
-  decisions: Record<Decision, number>
-  fallbacks: number
-  openReviews: number
-  mlCircuit: string
+/** Error format of the contract (section 6.1). */
+export interface ApiErrorBody {
+  timestamp?: string
+  status: number
+  error?: string
+  code?: string
+  message?: string
+  path?: string
+  correlationId?: string
+  details?: Array<{ field: string; message: string }>
 }
 
-export interface SimulationSummary {
-  requested: number
-  processed: number
-  approved: number
-  humanReview: number
-  declined: number
-  failed: number
-}
+// ---- ml-service (read through the gateway: /api/v1/ml/**, staff only) ----
 
 export interface ModelInfo {
   model_version: string
@@ -150,9 +173,8 @@ export interface Projections {
   points: ProjectionPoint[]
 }
 
-export interface AuditVerification {
-  valid: boolean
-  checked: number
-  firstBrokenSeq: number | null
-  reason: string | null
+/** A held-out ULB row used by the simulator: only the amount is sent, ml-service replays the components. */
+export interface DemoAmount {
+  amount: number
+  fraud: boolean
 }

@@ -5,3 +5,9 @@ resources:
   - mlops-pipeline-job.yaml
 images:
   - { name: ghcr.io/radahassan/riskpulse-mlops-pipeline, newTag: dev }
+# Laptop (kind): images are loaded with `kind load` and exist in no registry, so they must not be pulled.
+# The base manifests use imagePullPolicy: Always (production, CI from GHCR); only this local profile relaxes it.
+patches:
+  - target: { kind: Job }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent }

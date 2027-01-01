@@ -44,10 +44,6 @@ spec:
       ports:
         - { protocol: TCP, port: 8084 }
     - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: notification-service } }
-      ports:
-        - { protocol: TCP, port: 8085 }
-    - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
       ports:
         - { protocol: TCP, port: 8086 }
@@ -55,10 +51,6 @@ spec:
         - podSelector: { matchLabels: { app.kubernetes.io/name: ml-serving } }
       ports:
         - { protocol: TCP, port: 8000 }
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
           podSelector: { matchLabels: { k8s-app: kube-dns } }
@@ -80,38 +72,10 @@ spec:
       ports:
         - { protocol: TCP, port: 8081 }
     - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: api-gateway } }
-      ports:
-        - { protocol: TCP, port: 8081 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: customer-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: transaction-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: risk-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: notification-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
-    - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
       ports:
         - { protocol: TCP, port: 8081 }
   egress:
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
-      ports:
-        - { protocol: TCP, port: 8086 }
     - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
       ports:
@@ -137,18 +101,14 @@ spec:
       ports:
         - { protocol: TCP, port: 8082 }
     - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: transaction-service } }
+      ports:
+        - { protocol: TCP, port: 8082 }
+    - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
       ports:
         - { protocol: TCP, port: 8082 }
   egress:
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
-      ports:
-        - { protocol: TCP, port: 8086 }
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
     - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
       ports:
@@ -183,6 +143,10 @@ spec:
         - { protocol: TCP, port: 8083 }
   egress:
     - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: customer-service } }
+      ports:
+        - { protocol: TCP, port: 8082 }
+    - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: risk-service } }
       ports:
         - { protocol: TCP, port: 8084 }
@@ -191,9 +155,9 @@ spec:
       ports:
         - { protocol: TCP, port: 8086 }
     - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: notification-service } }
       ports:
-        - { protocol: TCP, port: 8081 }
+        - { protocol: TCP, port: 8085 }
     - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
       ports:
@@ -232,6 +196,10 @@ spec:
       ports:
         - { protocol: TCP, port: 8000 }
     - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: transaction-service } }
+      ports:
+        - { protocol: TCP, port: 8083 }
+    - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
       ports:
         - { protocol: TCP, port: 8086 }
@@ -239,14 +207,6 @@ spec:
         - podSelector: { matchLabels: { app.kubernetes.io/name: notification-service } }
       ports:
         - { protocol: TCP, port: 8085 }
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: transaction-service } }
-      ports:
-        - { protocol: TCP, port: 8083 }
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
     - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
       ports:
@@ -268,7 +228,7 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: api-gateway } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: transaction-service } }
       ports:
         - { protocol: TCP, port: 8085 }
     - from:
@@ -280,10 +240,6 @@ spec:
       ports:
         - { protocol: TCP, port: 8085 }
   egress:
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
     - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
       ports:
@@ -317,22 +273,10 @@ spec:
       ports:
         - { protocol: TCP, port: 8086 }
     - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 8086 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: customer-service } }
-      ports:
-        - { protocol: TCP, port: 8086 }
-    - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
       ports:
         - { protocol: TCP, port: 8086 }
   egress:
-    - to:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 8081 }
     - to:
         - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
       ports:
@@ -453,11 +397,23 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: customer-service } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: postgres-exporter } }
       ports:
         - { protocol: TCP, port: 5432 }
     - from:
         - podSelector: { matchLabels: { app.kubernetes.io/name: risk-service } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: notification-service } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: customer-service } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
       ports:
         - { protocol: TCP, port: 5432 }
     - from:
@@ -470,18 +426,6 @@ spec:
         - { protocol: TCP, port: 5432 }
     - from:
         - podSelector: { matchLabels: { app.kubernetes.io/name: auth-service } }
-      ports:
-        - { protocol: TCP, port: 5432 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: audit-service } }
-      ports:
-        - { protocol: TCP, port: 5432 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: notification-service } }
-      ports:
-        - { protocol: TCP, port: 5432 }
-    - from:
-        - podSelector: { matchLabels: { app.kubernetes.io/name: postgres-exporter } }
       ports:
         - { protocol: TCP, port: 5432 }
     - from:

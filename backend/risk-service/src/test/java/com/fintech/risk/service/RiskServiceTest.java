@@ -39,6 +39,7 @@ class RiskServiceTest {
     @Mock RiskAssessmentRepository assessments;
     @Mock HumanReviewRepository reviews;
     @Mock MlClient mlClient;
+    @Mock AuditClient audit;
     @Mock PlatformTransactionManager txManager;
 
     private SimpleMeterRegistry metrics;
@@ -70,7 +71,7 @@ class RiskServiceTest {
             return r;
         });
 
-        service = new RiskService(policies, assessments, reviews, mlClient, metrics, txManager);
+        service = new RiskService(policies, assessments, reviews, mlClient, audit, metrics, txManager);
     }
 
     private AssessmentRequest request() {
@@ -159,6 +160,10 @@ class RiskServiceTest {
         assertThat(r.reviewId()).isNotNull();
         verify(reviews).saveAndFlush(any(HumanReview.class));
         assertThat(decisions("REVIEW", "ML_UNAVAILABLE")).isEqualTo(1);
+        // le repli est tracé dans le journal d'audit comme toute décision
+        verify(audit).riskDecision(any(), any(), org.mockito.ArgumentMatchers.eq("REVIEW"),
+                org.mockito.ArgumentMatchers.eq("ML_UNAVAILABLE"), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq("corr-1"));
     }
 
     @Test
