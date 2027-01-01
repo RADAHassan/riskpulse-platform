@@ -1,5 +1,5 @@
 # ---------- Étape 1 : construire le jar ----------
-FROM maven:3.9-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS build
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS build
 WORKDIR /build
 
 # POM parent + poms de TOUS les modules déclarés dans le parent
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -pl Authentification-Service -am clean package -DskipTests
 
 # ---------- Étape 2 : exécuter ----------
-FROM eclipse-temurin:17-jre@sha256:7b3f930567d8ba7b2abb76dda6a57a4ee8d626e561358e59913dd10a86284acf
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 WORKDIR /app
 
 RUN apt-get update \

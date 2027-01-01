@@ -5,13 +5,13 @@
 #   docker build -f backend/Dockerfile.platform --build-arg MODULE_DIR=risk-service --build-arg PORT=8084 -t riskpulse-risk-service .
 # Build context: repository root. The per-service Dockerfiles in backend/<service>/ remain for backend/docker-compose.yml.
 
-FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS extract
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS extract
 ARG MODULE_DIR
 WORKDIR /build
 COPY backend/${MODULE_DIR}/target/*-SNAPSHOT.jar app.jar
 RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination /extracted
 
-FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
 ARG MODULE_DIR
 ARG PORT=8080
 LABEL org.opencontainers.image.source="https://github.com/RADAHassan/riskpulse-platform" \
