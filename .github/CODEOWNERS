@@ -12,3 +12,16 @@
 /infra/         @RADAHassan
 /.github/       @RADAHassan
 /SECURITY.md    @RADAHassan
+/mlops/         @Saida-MAARIR
+
+# Security-sensitive files always need the DevSecOps owner's review (last rules win).
+/backend/**/security/                        @RADAHassan
+/backend/**/SecurityConfig.java              @RADAHassan
+/backend/dependency-check-suppressions.xml   @RADAHassan
+/backend/Dockerfile.platform                 @RADAHassan
+/**/Dockerfile                               @RADAHassan
+/.gitleaks.toml                              @RADAHassan
+/.checkov.yaml                               @RADAHassan
+/.hadolint.yaml                              @RADAHassan
+/.pre-commit-config.yaml                     @RADAHassan
+/infra/k8s/security/                         @RADAHassan
