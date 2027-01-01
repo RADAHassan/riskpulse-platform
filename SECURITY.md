@@ -1,5 +1,9 @@
 # Security Policy
 
+## Supported versions
+
+Only the `main` branch is maintained; security fixes are not back-ported to older tags.
+
 ## Reporting a vulnerability
 
 Do **not** open a public issue. Use GitHub's private
@@ -23,7 +27,7 @@ The full list, with the place each control lives and the evidence, is in
 | Runtime tests | DAST on the deployed stack, e2e and load smoke | OWASP ZAP baseline, e2e script, k6 |
 | Supply chain | Actions pinned by commit SHA, base images pinned by digest, OpenSSF score | Scorecard |
 | Cluster | Pod Security `restricted`, RBAC, default-deny NetworkPolicies, admission policies (non-root, no `:latest`, limits, probes, allowed registries, signed images), Sealed Secrets, continuous image scanning | PSA, Kyverno, Sealed Secrets, Trivy Operator (Falco optional) |
-| Application | HS256 JWT (secret without default), BCrypt, BOLA checks, gateway identity relay (client headers discarded), X-Service-Token between services, idempotency keys, append-only audit | Spring Security |
+| Application | HS256 JWT (secret without default), BCrypt, per-IP rate limits on login and registration, BOLA checks, gateway identity relay (client headers discarded), X-Service-Token between services, idempotency keys, append-only audit | Spring Security |
 | Run (SIEM / SOAR) | security alert rules on gateway 401/403/429 and Trivy findings; playbook writes every firing security alert as SECURITY_INCIDENT in the audit trail | Prometheus, Alertmanager, alert-sink |
 
 Container defaults: non-root user, read-only root filesystem, no privilege escalation, all capabilities
