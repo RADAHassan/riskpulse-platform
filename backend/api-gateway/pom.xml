@@ -16,7 +16,7 @@
     <description>Point d'entrée unique de la plateforme FinTech</description>
 
     <properties>
-        <spring-cloud.version>2025.1.4</spring-cloud.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
     </properties>
 
     <dependencyManagement>
