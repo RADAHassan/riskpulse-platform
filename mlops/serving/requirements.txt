@@ -5,7 +5,7 @@ scikit-learn==1.9.1
 xgboost-cpu==3.4.1  # CPU-only wheel: the default xgboost wheel pulls ~1 GB of CUDA/NCCL libraries on Linux
 scipy==1.18.1
 joblib==1.6.0
-torch==2.15.0+cpu
+torch==2.16.0+cpu
 # Service
 fastapi==0.165.0
 uvicorn==0.54.0
