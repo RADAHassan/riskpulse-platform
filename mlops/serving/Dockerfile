@@ -14,7 +14,9 @@ LABEL org.opencontainers.image.source="https://github.com/RADAHassan/riskpulse-p
       org.opencontainers.image.licenses="MIT"
 # Debian security updates published after the base image was built (Trivy image gate)
 # pip is not needed at run time (its vendored copies are flagged by the image scan): it is removed
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+ARG SECURITY_REFRESH=local
+# SECURITY_REFRESH changes on every CI run: the security-update layer is never reused from the build cache
+RUN echo "security refresh: ${SECURITY_REFRESH}" && apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
  && python -m pip uninstall -y pip
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
 ENV PATH=/opt/venv/bin:$PATH \

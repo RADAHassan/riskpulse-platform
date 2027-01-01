@@ -13,7 +13,9 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:mainline-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 # security fixes of Alpine packages published after the base image was built (Trivy image gate)
 USER 0
-RUN apk upgrade --no-cache
+ARG SECURITY_REFRESH=local
+# SECURITY_REFRESH changes on every CI run: the security-update layer is never reused from the build cache
+RUN echo "security refresh: ${SECURITY_REFRESH}" && apk upgrade --no-cache
 LABEL org.opencontainers.image.source="https://github.com/RADAHassan/riskpulse-platform" \
       org.opencontainers.image.title="riskpulse-frontend"
 COPY --chown=101:101 frontend/nginx.conf /etc/nginx/conf.d/default.conf

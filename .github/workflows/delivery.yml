@@ -101,7 +101,7 @@ jobs:
         run: |
           echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "image=${REGISTRY}/${OWNER}/riskpulse-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
-          { echo "build_args<<EOF"; for a in ${{ matrix.args }}; do echo "$a"; done; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          { echo "build_args<<EOF"; for a in ${{ matrix.args }}; do echo "$a"; done; echo "SECURITY_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}"; echo "EOF"; } >> "$GITHUB_OUTPUT"
       - name: Build image (local, not pushed yet)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
