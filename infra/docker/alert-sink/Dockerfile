@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 # pip is not needed at run time (its vendored copies are flagged by the image scan): it is removed
 ARG SECURITY_REFRESH=local
 # SECURITY_REFRESH changes on every CI run: the security-update layer is never reused from the build cache
