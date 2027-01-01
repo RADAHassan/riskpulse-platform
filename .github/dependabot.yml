@@ -34,8 +34,18 @@ updates:
 
   # base images pinned by digest: Dependabot proposes the new digest
   - package-ecosystem: docker
-    directory: /backend
+    directories:            # Dockerfile.platform + the per-service Dockerfiles of the team backend
+      - /backend
+      - /backend/api-gateway
+      - /backend/Authentification-Service
+      - /backend/customer-service
+      - /backend/transaction-service
+      - /backend/risk-service
+      - /backend/notification_service
+      - /backend/audit-service
     schedule: { interval: weekly }
+    groups:
+      backend-base-images: { patterns: ["*"] }
   - package-ecosystem: docker
     directory: /frontend
     schedule: { interval: weekly }
